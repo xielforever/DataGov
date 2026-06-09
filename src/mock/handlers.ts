@@ -1462,12 +1462,14 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'Organization change not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/notification-overview', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockNotificationOverview
     });
   }),
   http.get('/api/v1/system/notification-templates', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.toLowerCase() ?? '';
     const status = url.searchParams.get('status') ?? 'all';
@@ -1485,6 +1487,7 @@ export const handlers = [
     });
   }),
   http.post('/api/v1/system/notification-templates/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockNotificationTemplates.findIndex(template => template.id === id);
@@ -1498,6 +1501,7 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'Notification template not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/notification-subscriptions', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const templateId = new URL(request.url).searchParams.get('templateId');
     return HttpResponse.json({
       code: 0,
@@ -1505,12 +1509,14 @@ export const handlers = [
     });
   }),
   http.get('/api/v1/system/notification-channels', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockNotificationChannels
     });
   }),
   http.get('/api/v1/system/notification-messages', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const templateId = new URL(request.url).searchParams.get('templateId');
     return HttpResponse.json({
       code: 0,
@@ -1518,6 +1524,7 @@ export const handlers = [
     });
   }),
   http.post('/api/v1/system/notification-messages/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockNotificationMessages.findIndex(message => message.id === id);
@@ -1531,12 +1538,14 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'Notification message not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/operation-log-overview', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockOperationLogOverview
     });
   }),
   http.get('/api/v1/system/operation-log-events', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.toLowerCase() ?? '';
     const risk = url.searchParams.get('risk') ?? 'all';
@@ -1556,6 +1565,7 @@ export const handlers = [
     });
   }),
   http.post('/api/v1/system/operation-log-events/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockOperationLogEvents.findIndex(event => event.id === id);
@@ -1569,12 +1579,14 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'Operation event not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/operation-log-objects', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockOperationLogObjects
     });
   }),
   http.get('/api/v1/system/operation-log-diffs', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const eventId = new URL(request.url).searchParams.get('eventId');
     return HttpResponse.json({
       code: 0,
@@ -1582,12 +1594,14 @@ export const handlers = [
     });
   }),
   http.get('/api/v1/system/operation-log-exports', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockOperationLogExports
     });
   }),
   http.post('/api/v1/system/operation-log-exports', async ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const data = await request.json() as any;
     const job = {
       id: `olex-${Date.now()}`,
@@ -1603,12 +1617,14 @@ export const handlers = [
     return HttpResponse.json({ code: 0, data: job });
   }),
   http.get('/api/v1/system/config-overview', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockSystemConfigOverview
     });
   }),
   http.get('/api/v1/system/config-params', ({ request }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.toLowerCase() ?? '';
     const status = url.searchParams.get('status') ?? 'all';
@@ -1626,6 +1642,7 @@ export const handlers = [
     });
   }),
   http.post('/api/v1/system/config-params/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockSystemConfigParams.findIndex(item => item.id === id);
@@ -1639,18 +1656,21 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'System config parameter not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/config-integrations', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockSystemConfigIntegrations
     });
   }),
   http.get('/api/v1/system/runtime-switches', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockSystemRuntimeSwitches
     });
   }),
   http.post('/api/v1/system/runtime-switches/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockSystemRuntimeSwitches.findIndex(item => item.id === id);
@@ -1664,18 +1684,21 @@ export const handlers = [
     return HttpResponse.json({ code: 404, message: 'Runtime switch not found' }, { status: 404 });
   }),
   http.get('/api/v1/system/environment-policies', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockSystemEnvironmentPolicies
     });
   }),
   http.get('/api/v1/system/config-changes', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     return HttpResponse.json({
       code: 0,
       data: mockSystemConfigChanges
     });
   }),
   http.post('/api/v1/system/config-changes/:id/status', async ({ request, params }) => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
     const { status } = await request.json() as any;
     const index = mockSystemConfigChanges.findIndex(item => item.id === id);

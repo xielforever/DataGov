@@ -141,6 +141,16 @@ Vite 会把以下真实后端接口代理到 `VITE_BACKEND_TARGET`：
 - `GET /ai/tools`
 - `GET /ai/observability`
 - `GET /approvals`
+- `GET /system/operation-log-overview`
+- `GET /system/operation-log-events`
+- `POST /system/operation-log-exports`
+- `GET /system/config-overview`
+- `GET /system/config-params`
+- `GET /system/runtime-switches`
+- `GET /system/notification-overview`
+- `GET /system/notification-templates`
+
+系统管理二阶段的操作日志、系统配置和消息通知默认走 Go 后端；通知管理仅保存模板、订阅、渠道和消息记录，不接真实短信、邮件、企业微信等外部发送器。
 
 脚本输出不会打印 token。
 

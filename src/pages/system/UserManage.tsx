@@ -116,8 +116,7 @@ export default function UserManage() {
   const [riskAccounts, setRiskAccounts] = useState<RiskAccount[]>([]);
   const [keyword, setKeyword] = useState("");
   useKeyboardShortcut({
-    'ctrl+n': () => { setModalOpen(true); setModalMode('add'); setCurrentUser({}); },
-    'escape': () => { setModalOpen(false); setDetailOpen(false); },
+    'f': () => { document.querySelector<HTMLInputElement>('input[type=text]')?.focus() },
   });
 
   const debouncedKeyword = useDebounce(keyword, 300);

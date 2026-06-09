@@ -142,8 +142,6 @@ export default function RoleManage() {
   const [risks, setRisks] = useState<RoleRisk[]>([]);
   const [keyword, setKeyword] = useState("");
   useKeyboardShortcut({
-    'ctrl+n': () => setIsModalOpen(true),
-    'escape': () => setIsModalOpen(false),
     'f': () => { document.querySelector<HTMLInputElement>('input[type=text]')?.focus() }
   });
 

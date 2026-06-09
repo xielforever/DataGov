@@ -117,8 +117,6 @@ export default function OrgManage() {
   const [changes, setChanges] = useState<OrgChange[]>([]);
   const [keyword, setKeyword] = useState("");
   useKeyboardShortcut({
-    'ctrl+n': () => setIsModalOpen(true),
-    'escape': () => setIsModalOpen(false),
     'f': () => { document.querySelector<HTMLInputElement>('input[type=text]')?.focus() }
   });
 

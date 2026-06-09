@@ -149,4 +149,61 @@ Assert-Success -Name "system users" -Response $users
 $orgs = Invoke-Api -Method "GET" -Path "/system/orgs" -Token $token
 Assert-Success -Name "system orgs" -Response $orgs
 
+$operationOverview = Invoke-Api -Method "GET" -Path "/system/operation-log-overview" -Token $token
+Assert-Success -Name "system operation log overview" -Response $operationOverview
+
+$operationEvents = Invoke-Api -Method "GET" -Path "/system/operation-log-events?risk=all&result=all" -Token $token
+Assert-Success -Name "system operation log events" -Response $operationEvents
+
+$operationExport = Invoke-Api -Method "POST" -Path "/system/operation-log-exports" -Token $token -Body @{ "name" = "smoke operation log export"; "scope" = "smoke current filter"; "format" = "CSV" }
+Assert-Success -Name "system operation log export create" -Response $operationExport
+
+$configOverview = Invoke-Api -Method "GET" -Path "/system/config-overview" -Token $token
+Assert-Success -Name "system config overview" -Response $configOverview
+
+$configParams = Invoke-Api -Method "GET" -Path "/system/config-params" -Token $token
+Assert-Success -Name "system config params" -Response $configParams
+
+if ($configParams.data.Count -gt 0) {
+  $configParam = $configParams.data[0]
+  $configParamUpdate = Invoke-Api -Method "POST" -Path "/system/config-params/$($configParam.id)/status" -Token $token -Body @{
+    status = $configParam.status
+  }
+  Assert-Success -Name "system config param status" -Response $configParamUpdate
+}
+
+$runtimeSwitches = Invoke-Api -Method "GET" -Path "/system/runtime-switches" -Token $token
+Assert-Success -Name "system runtime switches" -Response $runtimeSwitches
+
+if ($runtimeSwitches.data.Count -gt 0) {
+  $runtimeSwitch = $runtimeSwitches.data[0]
+  $runtimeSwitchUpdate = Invoke-Api -Method "POST" -Path "/system/runtime-switches/$($runtimeSwitch.id)/status" -Token $token -Body @{
+    status = $runtimeSwitch.status
+  }
+  Assert-Success -Name "system runtime switch status" -Response $runtimeSwitchUpdate
+}
+
+$configChanges = Invoke-Api -Method "GET" -Path "/system/config-changes" -Token $token
+Assert-Success -Name "system config changes" -Response $configChanges
+
+$notificationOverview = Invoke-Api -Method "GET" -Path "/system/notification-overview" -Token $token
+Assert-Success -Name "system notification overview" -Response $notificationOverview
+
+$notificationTemplates = Invoke-Api -Method "GET" -Path "/system/notification-templates" -Token $token
+Assert-Success -Name "system notification templates" -Response $notificationTemplates
+
+if ($notificationTemplates.data.Count -gt 0) {
+  $notificationTemplate = $notificationTemplates.data[0]
+  $notificationTemplateUpdate = Invoke-Api -Method "POST" -Path "/system/notification-templates/$($notificationTemplate.id)/status" -Token $token -Body @{
+    status = $notificationTemplate.status
+  }
+  Assert-Success -Name "system notification template status" -Response $notificationTemplateUpdate
+}
+
+$notificationChannels = Invoke-Api -Method "GET" -Path "/system/notification-channels" -Token $token
+Assert-Success -Name "system notification channels" -Response $notificationChannels
+
+$notificationMessages = Invoke-Api -Method "GET" -Path "/system/notification-messages" -Token $token
+Assert-Success -Name "system notification messages" -Response $notificationMessages
+
 Write-Output "DataGov API smoke passed."

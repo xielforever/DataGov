@@ -124,6 +124,8 @@ DataGov 是一个商业化数据治理与数据开发平台的纯前端原型，
 - 新增生产级 AI Copilot Goal 文档：明确会话管理、Token 优化、用户偏好/行为学习、页面上下文、只读工具、安全审计、配额限流与 MSW fallback 的分阶段开发目标，详见 `docs/ai-assistant-production-goal.md`。
 - 补充 AI Copilot 最终验收策略：优先使用真实 MiniMax Anthropic-compatible `MiniMax-M3` 完成功能 E2E，真实 token 仅允许作为本地 secret 使用；供应商、网络或额度异常时记录原因并降级 MSW 兜底测试。
 - 完成 AI Copilot 生产级主链路编码：新增会话历史、搜索、收藏/归档、上下文预览、Token 用量、用户偏好、反馈、行为事件、只读工具审计和 MSW fallback；后端扩展 AI 持久化表与 `/api/v1/ai/conversations/*` 等接口。
+- 新增系统管理二阶段 Goal 文档：明确优先推进操作日志与系统配置真实后端化，通知管理先建设接口骨架与平台库模型，并保持外部发送器 TODO，详见 `docs/system-management-phase2-goal.md`。
+- 完成系统管理二阶段核心编码：新增 `000008_system_management_phase2` 迁移、`backend/internal/modules/system` Go 模块和 `/api/v1/system/operation-log-*`、`config-*`、`runtime-switches*`、`notification-*` 真实后端接口；MSW 默认 passthrough，通知页明确外部发送器未接入；已通过 Go test、migration check、Vite build、API smoke 和 Playwright core。
 
 ## 2026-06-08
 

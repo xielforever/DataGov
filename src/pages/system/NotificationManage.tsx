@@ -121,8 +121,6 @@ export default function NotificationManage() {
   const [messages, setMessages] = useState<NotificationMessage[]>([]);
   const [keyword, setKeyword] = useState("");
   useKeyboardShortcut({
-    'ctrl+n': () => setIsModalOpen(true),
-    'escape': () => setIsModalOpen(false),
     'f': () => { document.querySelector<HTMLInputElement>('input[type=text]')?.focus() }
   });
 
@@ -223,7 +221,7 @@ export default function NotificationManage() {
             </span>
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-400">
-            统一管理平台通知模板、订阅规则、发送渠道和消息记录，支撑治理告警、审批待办和任务运维触达。
+            统一管理平台通知模板、订阅规则、发送渠道和消息记录；当前仅记录发送意图，外部短信、邮件、企业微信发送器保持占位。
           </p>
         </div>
         <button onClick={loadData} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
@@ -235,7 +233,7 @@ export default function NotificationManage() {
       <div className="grid gap-4 lg:grid-cols-4">
         <KpiCard label="通知模板" value={overview.totalTemplates} desc={`${overview.enabledTemplates} 个启用中`} icon={MessageSquareText} tone="text-cyan-300" />
         <KpiCard label="订阅规则" value={overview.subscriptions} desc="按角色、组织、资产范围触达" icon={Users} tone="text-blue-300" />
-        <KpiCard label="发送渠道" value={overview.channels} desc="站内信、邮件、短信、企业微信" icon={RadioTower} tone="text-emerald-300" />
+        <KpiCard label="发送渠道" value={overview.channels} desc="站内信可用，外部通道占位" icon={RadioTower} tone="text-emerald-300" />
         <KpiCard label="今日发送" value={overview.sentToday} desc="含告警、待办和报告通知" icon={Send} tone="text-amber-300" />
       </div>
 
@@ -397,7 +395,7 @@ export default function NotificationManage() {
               <RadioTower className="h-4 w-4 text-blue-300" />
               发送渠道
             </h2>
-            <p className="mt-1 text-xs text-slate-500">监控各通知通道的送达率、延迟和健康状态。</p>
+            <p className="mt-1 text-xs text-slate-500">监控通知通道健康状态；外部通道未接真实发送器。</p>
           </div>
           <div className="space-y-3 p-4">
             {channels.map((channel) => {
@@ -431,7 +429,7 @@ export default function NotificationManage() {
             <AlertTriangle className="h-4 w-4 text-amber-300" />
             消息记录
           </h2>
-          <p className="mt-1 text-xs text-slate-500">查看模板最近发送结果，并处理失败重发或归档。</p>
+          <p className="mt-1 text-xs text-slate-500">查看模板最近记录，并处理失败标记或归档，不触发真实外部重发。</p>
         </div>
         <div className="grid gap-3 p-4 lg:grid-cols-2">
           {selectedMessages.map((message) => {
@@ -454,7 +452,7 @@ export default function NotificationManage() {
                     {message.status === "failed" && (
                       <button onClick={() => changeMessageStatus(message, "sent")} className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20">
                         <Send className="h-3.5 w-3.5" />
-                        重发
+                        标记已发送
                       </button>
                     )}
                     <button onClick={() => changeMessageStatus(message, "archived")} className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-xs text-emerald-300 hover:bg-emerald-500/20">

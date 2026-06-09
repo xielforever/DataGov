@@ -14,6 +14,7 @@ import (
 	"datagov/backend/internal/modules/development"
 	"datagov/backend/internal/modules/iam"
 	"datagov/backend/internal/modules/metadata"
+	systemmod "datagov/backend/internal/modules/system"
 	"datagov/backend/internal/platform/config"
 	"datagov/backend/internal/platform/httpx"
 
@@ -37,6 +38,7 @@ type Server struct {
 	development *development.Service
 	ai          *ai.Service
 	approvals   *approvals.Service
+	system      *systemmod.Service
 }
 
 func New(deps Dependencies) *Server {
@@ -53,6 +55,7 @@ func New(deps Dependencies) *Server {
 		development: development.NewService(deps.DB, deps.Logger),
 		ai:          ai.NewService(deps.DB, deps.Config.AI, deps.Logger, deps.Redis),
 		approvals:   approvals.NewService(deps.DB),
+		system:      systemmod.NewService(deps.DB),
 	}
 	server.routes()
 	return server
@@ -141,6 +144,29 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/v1/system/org-stewards", server.handleOrgStewards)
 	server.mux.HandleFunc("GET /api/v1/system/org-changes", server.handleOrgChanges)
 	server.mux.HandleFunc("POST /api/v1/system/org-changes/{id}/status", server.handleUpdateOrgChangeStatus)
+	server.mux.HandleFunc("GET /api/v1/system/operation-log-overview", server.handleOperationLogOverview)
+	server.mux.HandleFunc("GET /api/v1/system/operation-log-events", server.handleOperationLogEvents)
+	server.mux.HandleFunc("POST /api/v1/system/operation-log-events/{id}/status", server.handleUpdateOperationLogEventStatus)
+	server.mux.HandleFunc("GET /api/v1/system/operation-log-objects", server.handleOperationLogObjects)
+	server.mux.HandleFunc("GET /api/v1/system/operation-log-diffs", server.handleOperationLogDiffs)
+	server.mux.HandleFunc("GET /api/v1/system/operation-log-exports", server.handleOperationLogExports)
+	server.mux.HandleFunc("POST /api/v1/system/operation-log-exports", server.handleCreateOperationLogExport)
+	server.mux.HandleFunc("GET /api/v1/system/config-overview", server.handleSystemConfigOverview)
+	server.mux.HandleFunc("GET /api/v1/system/config-params", server.handleSystemConfigParams)
+	server.mux.HandleFunc("POST /api/v1/system/config-params/{id}/status", server.handleUpdateSystemConfigParamStatus)
+	server.mux.HandleFunc("GET /api/v1/system/config-integrations", server.handleSystemConfigIntegrations)
+	server.mux.HandleFunc("GET /api/v1/system/runtime-switches", server.handleSystemRuntimeSwitches)
+	server.mux.HandleFunc("POST /api/v1/system/runtime-switches/{id}/status", server.handleUpdateSystemRuntimeSwitchStatus)
+	server.mux.HandleFunc("GET /api/v1/system/environment-policies", server.handleSystemEnvironmentPolicies)
+	server.mux.HandleFunc("GET /api/v1/system/config-changes", server.handleSystemConfigChanges)
+	server.mux.HandleFunc("POST /api/v1/system/config-changes/{id}/status", server.handleUpdateSystemConfigChangeStatus)
+	server.mux.HandleFunc("GET /api/v1/system/notification-overview", server.handleNotificationOverview)
+	server.mux.HandleFunc("GET /api/v1/system/notification-templates", server.handleNotificationTemplates)
+	server.mux.HandleFunc("POST /api/v1/system/notification-templates/{id}/status", server.handleUpdateNotificationTemplateStatus)
+	server.mux.HandleFunc("GET /api/v1/system/notification-subscriptions", server.handleNotificationSubscriptions)
+	server.mux.HandleFunc("GET /api/v1/system/notification-channels", server.handleNotificationChannels)
+	server.mux.HandleFunc("GET /api/v1/system/notification-messages", server.handleNotificationMessages)
+	server.mux.HandleFunc("POST /api/v1/system/notification-messages/{id}/status", server.handleUpdateNotificationMessageStatus)
 	server.mux.HandleFunc("/", server.handleNotFound)
 }
 

@@ -39,6 +39,11 @@
 | `/api/v1/system/users*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 用户管理真实后端主链路 |
 | `/api/v1/system/roles*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 角色管理真实后端主链路 |
 | `/api/v1/system/org*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 组织管理真实后端主链路 |
+| `/api/v1/system/operation-log-*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 操作日志概览、事件、对象、差异和导出记录真实后端主链路 |
+| `/api/v1/system/config-*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 系统配置参数、集成摘要和配置变更真实后端主链路 |
+| `/api/v1/system/runtime-switches*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 运行开关读取与状态变更，记录配置变更但不承诺热生效 |
+| `/api/v1/system/environment-policies` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 环境策略真实后端读取 |
+| `/api/v1/system/notification-*` | `Passthrough` | `VITE_REAL_SYSTEM_MANAGEMENT` | 通知模板、订阅、渠道、消息记录接口骨架；不调用真实外部发送器 |
 | `/api/v1/business-domains*` | `Passthrough` | `VITE_REAL_ASSETS` | 业务域管理真实后端主链路 |
 | `/api/v1/assets/core-metrics` | `Passthrough` | `VITE_REAL_ASSETS` | 资产总览指标 |
 | `/api/v1/assets/catalog*` | `Passthrough` | `VITE_REAL_ASSETS` | 资产目录与资产详情，目录支持后端筛选、排序和分页 |
@@ -51,7 +56,7 @@
 
 - Dashboard 非关键统计
 - 元数据采集、元数据模型、元数据查询
-- 数据标准、质量、安全、服务、系统管理多数页面
+- 数据标准、质量、安全、服务多数页面
 - 数据同步、实时计算、任务编排、任务调度、任务运维
 
 这些接口后续按业务优先级逐步迁移，迁移时必须同步补齐后端权限点、状态矩阵和 smoke/E2E 验收。

@@ -29,6 +29,15 @@ try {
   await page.getByText('功能权限矩阵').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: '组织管理', exact: true }).click();
   await page.getByRole('heading', { name: '组织管理' }).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: '操作日志', exact: true }).click();
+  await page.getByRole('heading', { name: '操作日志' }).waitFor({ timeout: 15000 });
+  await page.getByRole('heading', { name: '审计导出', exact: true }).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: '系统配置', exact: true }).click();
+  await page.getByRole('heading', { name: '系统配置' }).waitFor({ timeout: 15000 });
+  await page.getByRole('heading', { name: '运行开关', exact: true }).waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: '消息通知', exact: true }).click();
+  await page.getByRole('heading', { name: '消息通知' }).waitFor({ timeout: 15000 });
+  await page.getByText('外部通道未接真实发送器').waitFor({ timeout: 15000 });
 
   await page.getByRole('button', { name: '数据资产' }).click();
   await page.getByRole('button', { name: '资产总览', exact: true }).click();
