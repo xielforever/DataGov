@@ -22,12 +22,14 @@
 | `GET /api/v1/metadata/data-sources` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 数据源列表，默认真实后端 |
 | `POST /api/v1/metadata/data-sources` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 创建数据源，默认真实后端 |
 | `POST /api/v1/metadata/data-sources/{id}/test` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 连接测试，默认真实后端 |
-| `POST /api/v1/metadata/data-sources/{id}/sync` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 同步占位，默认真实后端 |
+| `POST /api/v1/metadata/data-sources/{id}/sync` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | Drift 目录同步 → 资产表/列 upsert，返回 `SyncRun` |
+| `GET /api/v1/metadata/data-sources/{id}/sync-runs` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 数据源同步历史（最近 20 条） |
+| `POST /api/v1/metadata/data-sources/{id}/preview` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | Drift 表采样预览 |
 | `POST /api/v1/metadata/data-sources/{id}/status` | `Passthrough` | `VITE_REAL_METADATA_DATA_SOURCES` | 状态变更，默认真实后端 |
 | `GET /api/v1/development/scripts` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 脚本树，默认真实后端 |
 | `POST /api/v1/development/scripts` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 新建脚本，默认真实后端 |
 | `PUT /api/v1/development/scripts/{id}` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 保存脚本，默认真实后端 |
-| `POST /api/v1/development/scripts/{id}/run` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 运行记录占位，默认真实后端 |
+| `POST /api/v1/development/scripts/{id}/run` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | Drift Query Job 执行，写入 `script_runs` |
 | `POST /api/v1/development/scripts/{id}/publish` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 发布占位，默认真实后端 |
 | `GET /api/v1/development/scripts/{id}/versions` | `Passthrough` | `VITE_REAL_DEVELOPMENT_SCRIPTS` | 版本列表，默认真实后端 |
 | `/api/v1/ai/*` | `Passthrough` | `VITE_REAL_AI_ASSISTANT` | AI 助手主链路，包含能力、会话、消息、偏好、Token、工具和观测接口 |

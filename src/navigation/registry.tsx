@@ -23,7 +23,6 @@ import DataSource from "../pages/metadata/DataSource";
 import MetadataModel from "../pages/metadata/MetadataModel";
 import MetadataCollect from "../pages/metadata/MetadataCollect";
 import MetadataManage from "../pages/metadata/MetadataManage";
-import MetadataQuery from "../pages/metadata/MetadataQuery";
 import DataModeling from "../pages/development/DataModeling";
 import DataSync from "../pages/development/DataSync";
 import RealtimeCompute from "../pages/development/RealtimeCompute";
@@ -38,7 +37,6 @@ import QualityRules from "../pages/quality/QualityRules";
 import MetricManage from "../pages/quality/MetricManage";
 import DataServiceApi from "../pages/service/DataServiceApi";
 import DataSharing from "../pages/service/DataSharing";
-import OperationsMonitor from "../pages/quality/OperationsMonitor";
 import AccessControl from "../pages/security/AccessControl";
 import AuditLog from "../pages/security/AuditLog";
 import DataMask from "../pages/security/DataMask";
@@ -47,7 +45,6 @@ import SensitiveScan from "../pages/security/SensitiveScan";
 import StandardDef from "../pages/standard/StandardDef";
 import StandardMap from "../pages/standard/StandardMap";
 import StandardEval from "../pages/standard/StandardEval";
-import DataDict from "../pages/standard/DataDict";
 import CodeManage from "../pages/standard/CodeManage";
 import ApprovalCenter from "../pages/approvals/ApprovalCenter";
 import UserManage from "../pages/system/UserManage";
@@ -56,6 +53,8 @@ import OrgManage from "../pages/system/OrgManage";
 import NotificationManage from "../pages/system/NotificationManage";
 import OperationLog from "../pages/system/OperationLog";
 import SystemConfig from "../pages/system/SystemConfig";
+import DriftIntegration from "../pages/system/DriftIntegration";
+import TagDictionary from "../pages/system/TagDictionary";
 
 export interface MenuItem {
   id: string;
@@ -99,7 +98,6 @@ export const menuItems: MenuItem[] = [
       { id: "metadata-model", label: "元数据模型" },
       { id: "metadata-collect", label: "元数据采集" },
       { id: "metadata-manage", label: "元数据维护" },
-      { id: "metadata-query", label: "元数据查询" },
     ],
   },
   {
@@ -110,8 +108,7 @@ export const menuItems: MenuItem[] = [
       { id: "standard-def", label: "标准定义" },
       { id: "standard-map", label: "标准映射" },
       { id: "standard-eval", label: "标准评估" },
-      { id: "data-dict", label: "数据字典" },
-      { id: "code-manage", label: "码值管理" },
+      { id: "code-manage", label: "码值与字典" },
     ],
   },
   {
@@ -124,6 +121,7 @@ export const menuItems: MenuItem[] = [
       { id: "quality-check", label: "质量核查" },
       { id: "quality-monitor", label: "质量监控" },
       { id: "quality-report", label: "质量报告" },
+      { id: "metric-manage", label: "指标管理" },
     ],
   },
   {
@@ -135,7 +133,7 @@ export const menuItems: MenuItem[] = [
       { id: "sensitive-scan", label: "敏感数据识别" },
       { id: "data-mask", label: "数据脱敏" },
       { id: "access-control", label: "访问控制" },
-      { id: "audit-log", label: "审计日志" },
+      { id: "audit-log", label: "数据安全审计" },
     ],
   },
   {
@@ -157,7 +155,6 @@ export const menuItems: MenuItem[] = [
     label: "数据服务",
     icon: <Server className="h-5 w-5" />,
     children: [
-      { id: "metric-manage", label: "指标管理" },
       { id: "data-service-api", label: "数据服务" },
       { id: "data-sharing", label: "数据共享" },
     ],
@@ -183,9 +180,10 @@ export const menuItems: MenuItem[] = [
       { id: "role-manage", label: "角色管理", requiredPermissions: ["system:manage"] },
       { id: "org-manage", label: "组织管理", requiredPermissions: ["system:manage"] },
       { id: "notification", label: "消息通知", requiredPermissions: ["system:manage"] },
-      { id: "operation-log", label: "操作日志", requiredPermissions: ["system:manage"] },
-      { id: "ops-monitor", label: "运维监控", requiredPermissions: ["system:manage"] },
+      { id: "operation-log", label: "平台操作审计", requiredPermissions: ["system:manage"] },
       { id: "system-config", label: "系统配置", requiredPermissions: ["system:manage"] },
+      { id: "drift-integration", label: "数据面集成", requiredPermissions: ["system:manage"] },
+      { id: "tag-vocabulary", label: "标签词表", requiredPermissions: ["system:manage"] },
     ],
   },
 ];
@@ -203,11 +201,9 @@ export const routeViews: Record<string, ReactNode> = {
   "metadata-model": <MetadataModel />,
   "metadata-collect": <MetadataCollect />,
   "metadata-manage": <MetadataManage />,
-  "metadata-query": <MetadataQuery />,
   "standard-def": <StandardDef />,
   "standard-map": <StandardMap />,
   "standard-eval": <StandardEval />,
-  "data-dict": <DataDict />,
   "code-manage": <CodeManage />,
   "quality-rules": <QualityRules />,
   "quality-check": <QualityCheck />,
@@ -236,6 +232,7 @@ export const routeViews: Record<string, ReactNode> = {
   "org-manage": <OrgManage />,
   notification: <NotificationManage />,
   "operation-log": <OperationLog />,
-  "ops-monitor": <OperationsMonitor />,
   "system-config": <SystemConfig />,
+  "drift-integration": <DriftIntegration />,
+  "tag-vocabulary": <TagDictionary />,
 };

@@ -1,14 +1,15 @@
 # Implementation Plan: DataGov (本项目) 对接 mini-vault
 
-> 基于 [CipherVault/HANDOFF.md](file:///D:/devops/CipherVault/HANDOFF.md) 与 [INTEGRATION.md](file:///D:/devops/CipherVault/INTEGRATION.md) 的实际 API 契约编写。
+> 跨项目契约以 [CONTRACT.md](./CONTRACT.md) 为单一事实源。本文与之保持一致。
 > mini-vault 是一个最小化 Vault-KV-v2 兼容 shim，**不是** HashiCorp Vault。
+> 下列实例值（token/端口/路径）为本机联调用，生产环境务必替换为强随机值。
 
 > [!NOTE]
 > **文档归属**：本文档由 **DataGov 仓库** 维护，描述 DataGov 后端如何以**消费方**身份
 > 调用外部 mini-vault 与 Drift 服务（两者均不在本仓库内）。
 > - **DataGov 团队**：按本文档落地（config、migration、vault client、datasource 服务层、Drift 注册）。
-> - **Drift 团队**：对应需求见 [plan_drift_vault_integration.md](./plan_drift_vault_integration.md)。
-> - **CipherVault 团队**：维护 mini-vault 契约，见 [README.md](./README.md)。
+> - **Drift 团队**：见 `/data/drift/docs/VAULT-INTEGRATION.md`（Drift 自己维护）。
+> - **CipherVault 团队**：维护 mini-vault 契约，见 `/data/CipherVault/INTEGRATION.md`。
 >
 > 三仓库的协作入口与启动顺序见 [README.md](./README.md)。
 
@@ -19,9 +20,9 @@
 | 维度 | 说明 |
 |---|---|
 | **目标** | DataGov 本地数据库不持久化明文密码。密码写入 mini-vault KV-v2，本地仅存储 `vault:` 格式的 `secret_ref` |
-| **密钥服务** | CipherVault / mini-vault，监听 `http://127.0.0.1:8200`，仅支持 KV-v2 读写 + 健康探活 |
-| **认证方式** | 静态 Token，经 `X-Vault-Token` 头传递（恒定时间比较） |
-| **作用域** | `data_source_credentials` 表、`datasource.go` 服务层、新增 `vault/client.go` 平台包 |
+| **密钥服务** | CipherVault / mini-vault，本机监听 `0.0.0.0:8200`，仅支持 KV-v2 读写 + 健康探活 |
+| **认证方式** | 静态 Token，经 `X-Vault-Token` 头传递（mini-vault 恒定时间比较） |
+| **作用域** | `data_source_credentials` 表、`datasource.go` 服务层、新增 `vault/client.go` 平台包、新增 `drift/client.go` 平台包 |
 | **降级支持** | `direct_only` 或 Drift 故障切换时，DataGov 直接读 mini-vault 获取密码进行直连 |
 
 > [!IMPORTANT]
@@ -32,7 +33,7 @@
 
 ## 2. `secret_ref` 格式规范
 
-与 Drift 保持一致的引用格式（来自 HANDOFF.md §2）：
+与 Drift 保持一致的引用格式（来自 [CONTRACT.md](./CONTRACT.md) §2）：
 
 ```
 vault:{path}#{field}
@@ -46,7 +47,7 @@ vault:{path}#{field}
 
 > [!WARNING]
 > - 路径**必须包含 `secret/data/` 前缀**（KV-v2 的 data 路径），不是 `secret/datagov/...`
-> - 格式是 `vault:` 而**不是** `vault://`（无双斜杠）
+> - 格式是 `vault:` 而**不是** `vault://`（无双斜杠）。Drift `SecretRefProvider` 靠 `vault:` 前缀识别，写成 `vault://` 会被判为未知 provider 拒绝
 > - 取值顺序：`data.data.<field>` → 回退 `data.<field>`（与 Drift 一致）
 
 ---
@@ -59,15 +60,16 @@ vault:{path}#{field}
 # mini-vault (CipherVault) 集成
 DATAGOV_VAULT_ENABLED=true
 DATAGOV_VAULT_ADDR=http://127.0.0.1:8200
-DATAGOV_VAULT_TOKEN=x2era.com
+DATAGOV_VAULT_TOKEN=dev-token-please-change
 ```
 
 > [!WARNING]
 > **前置条件**：`DATAGOV_VAULT_TOKEN` 的值必须出现在 CipherVault 启动时的
 > `MINI_VAULT_TOKENS` 环境变量中（多个 token 用逗号分隔），否则所有 Vault 读写返回 403。
-> 本文档示例统一用 `x2era.com`，三团队约定使用同一值。轮换时同步更新
+> 本文档实例值 `dev-token-please-change` 与 CipherVault `/data/CipherVault/.env` 的
+> `MINI_VAULT_TOKENS` 一致，仅本机联调用。轮换时同步更新
 > CipherVault `MINI_VAULT_TOKENS`、DataGov `DATAGOV_VAULT_TOKEN`、Drift
-> `DRIFT_VAULT_TOKEN` 三处。详见 [README.md](./README.md) §Token 管理。
+> `DRIFT_VAULT_TOKEN` 三处。详见 [CONTRACT.md](./CONTRACT.md) §3。
 
 ### 3.2 config.go 新增 VaultConfig
 
@@ -95,7 +97,7 @@ Vault: VaultConfig{
 
 ## 4. 数据库变更 (Schema Migration)
 
-#### [NEW] migrations/000013_vault_credential_integration.sql
+#### [NEW] migrations/000009_vault_credential_integration.sql
 
 ```sql
 -- 凭证存储类型：plaintext(当前遗留) / vault
@@ -417,10 +419,25 @@ func (service *Service) getCredential(ctx context.Context, id string) (dataSourc
 
 ### 6.4 向 Drift 注册连接 (CreateDataSource 中的 Drift 注册)
 
-当 Vault 启用时，向 Drift 传递 `secret_ref` 代替明文密码：
+当 Vault 启用时，向 Drift 传递 `secret_ref` 代替明文密码。
+
+> [!IMPORTANT]
+> **Drift 连接创建不接受 `credential_source` 字段**——它是 Drift 的派生展示字段，
+> 由 Drift `NormalizeCredentialMetadata` 根据 `secret_ref`/`password` 自动算出
+> （`drift/internal/model/connection.go:131-145`）。DataGov **只下发 `secret_ref`**，
+> 不传 `credential_source`，也不传 `password`（二者互斥，`connection_handler.go:29-32`）。
+> 详见 [CONTRACT.md](./CONTRACT.md) §6。
+
+Drift `POST /api/v1/connections` 的请求体即 `model.Connection`，关键字段：
+`name, project, db_type, host, port, username, secret_ref, credential_purpose, database_name`。
+成功返回 **201**，响应不回显 password/secret_ref 明文，只返回 `secret_ref_configured: true/false`。
+
+鉴权：`Authorization: Bearer drift_<base64url>`，需 scope `connections:write`，
+**不需要 Idempotency-Key**。token 通过 `cmd/driftctl -name <sa> -role datagov_service` 签发
+（该 role 默认含 `connections:write`）。
 
 ```go
-// Drift 的 CreateConnectionRequest 新增 SecretRef 字段
+// Drift CreateConnection 请求体（无 credential_source 字段）
 driftReq := drift.CreateConnectionRequest{
     Name:              "datagov_" + ds.ID,
     DBType:            dbType,
@@ -433,12 +450,11 @@ driftReq := drift.CreateConnectionRequest{
 }
 
 if service.vaultClient != nil {
-    // Vault 模式: 传 secret_ref，Drift 自行从 mini-vault 读取密码
-    driftReq.CredentialSource = "vault"
+    // Vault 模式: 传 secret_ref，Drift 自行从 mini-vault 读取密码。
+    // 不传 Password（与 secret_ref 互斥），不传 credential_source（Drift 自动派生）。
     driftReq.SecretRef = "vault:secret/data/datagov/" + ds.ID + "#password"
-    // 不传 Password 字段
 } else {
-    // 遗留模式: 传明文
+    // 遗留模式: 传明文 password
     driftReq.Password = request.Password
 }
 ```
@@ -468,25 +484,33 @@ func (service *Service) Bootstrap(ctx context.Context) error {
 
 ## 7. Drift 客户端契约扩展
 
-#### [MODIFY] [client.go](file:///d:/devops/DataGov/backend/internal/platform/drift/client.go)
+#### [NEW] [client.go](file:///d:/devops/DataGov/backend/internal/platform/drift/client.go)
 
-`CreateConnectionRequest` 需新增两个字段以支持 `secret_ref` 模式：
+DataGov 当前**没有** Drift 客户端，需新建。`CreateConnectionRequest` 字段对齐 Drift `model.Connection`
+（`drift/internal/model/connection.go:28-45`）：
 
-```diff
- type CreateConnectionRequest struct {
- 	Name              string `json:"name"`
- 	DBType            string `json:"db_type"`
- 	Host              string `json:"host"`
- 	Port              int    `json:"port"`
- 	Username          string `json:"username"`
- 	Password          string `json:"password,omitempty"`
- 	DatabaseName      string `json:"database_name,omitempty"`
- 	Project           string `json:"project,omitempty"`
- 	CredentialPurpose string `json:"credential_purpose,omitempty"`
-+	CredentialSource  string `json:"credential_source,omitempty"` // "vault" or empty
-+	SecretRef         string `json:"secret_ref,omitempty"`        // vault:secret/data/datagov/ds_xxx#password
- }
+> **不包含 `credential_source` 字段**（Drift 不接受客户端传入，自动派生）。
+> `password` 与 `secret_ref` 互斥，二者只填其一。
+
+```go
+type CreateConnectionRequest struct {
+	Name              string `json:"name"`
+	DBType            string `json:"db_type"`
+	Host              string `json:"host"`
+	Port              int    `json:"port"`
+	Username          string `json:"username"`
+	Password          string `json:"password,omitempty"`      // 遗留模式填，Vault 模式留空
+	SecretRef         string `json:"secret_ref,omitempty"`    // Vault 模式填: vault:secret/data/datagov/{dsID}#password
+	DatabaseName      string `json:"database_name,omitempty"`
+	Project           string `json:"project,omitempty"`
+	CredentialPurpose string `json:"credential_purpose,omitempty"`
+}
 ```
+
+调用约定：
+- 端点 `POST {DATAGOV_DRIFT_ADDR}/api/v1/connections`，本机 `DATAGOV_DRIFT_ADDR=http://127.0.0.1:8090`
+- 头 `Authorization: Bearer <drift_token>`（`drift_` 前缀，来自 `DATAGOV_DRIFT_TOKEN`）
+- 成功 **201**；鉴权失败 401，scope 不足 403
 
 ---
 
@@ -515,9 +539,10 @@ func (service *Service) Bootstrap(ctx context.Context) error {
 | 步骤 | 命令/操作 | 预期 |
 |---|---|---|
 | mini-vault 健康 | `curl http://127.0.0.1:8200/v1/sys/health` | 200, `initialized:true` |
-| DataGov 启动 | `.\\backend\\datagov-api.exe` | 日志显示 `vault client configured` |
+| DataGov 启动 | `bash scripts/dev-up.sh backend` | 日志显示 `vault client configured` |
 | Bootstrap 灌种 | 观察启动日志 | `secret written to vault dsID=ds-sample-postgresql` |
 | DB 校验 | `SELECT credential_type, secret_ref, password_ciphertext FROM data_source_credentials` | `credential_type='vault'`, `secret_ref='vault:secret/data/...'`, `password_ciphertext IS NULL` |
 | 直连兜底 | 关闭 Drift，点击测试连接 | 返回 `status: online (本地直连)` |
-| Vault 密钥读取 | `curl -H "X-Vault-Token: x2era.com" http://127.0.0.1:8200/v1/secret/data/datagov/ds-sample-postgresql` | 200, 包含 password 字段 |
-| 编译验证 | `npx.cmd vite build --emptyOutDir=false` + `go build ./...` | 无编译错误 |
+| Vault 密钥读取 | `curl -H "X-Vault-Token: dev-token-please-change" http://127.0.0.1:8200/v1/secret/data/datagov/ds-sample-postgresql` | 200, 包含 password 字段 |
+| Drift 注册 | `POST http://127.0.0.1:8090/api/v1/connections` 带 secret_ref | 201, 响应 `secret_ref_configured:true` |
+| 编译验证 | `npx vite build --emptyOutDir=false` + `go build ./backend/...` | 无编译错误 |

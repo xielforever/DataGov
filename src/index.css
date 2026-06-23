@@ -90,3 +90,34 @@
   background: rgba(139, 92, 246, 0.4);
   color: white;
 }
+
+/* Autofill: keep dark theme instead of browser's default white background */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: #e2e8f0; /* slate-200 */
+  -webkit-box-shadow: 0 0 0 1000px #0f172a inset; /* slate-900 */
+  caret-color: #e2e8f0;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+input:-webkit-autofill::selection {
+  background: rgba(34, 211, 238, 0.4);
+  color: #ffffff;
+}
+
+/*
+ * Autofill does not fire onChange, so React state stays empty and the floating
+ * label stays inside the input, overlapping the auto-filled value.
+ * Use :has() to detect autofill and float the label up via CSS.
+ * Selector targets `.group > label` in src/pages/auth/LoginForm.tsx.
+ */
+.group:has(input:-webkit-autofill) > label {
+  top: -0.625rem;             /* -top-2.5 */
+  padding-left: 0.25rem;      /* px-1 */
+  padding-right: 0.25rem;
+  border-radius: 0.25rem;     /* rounded */
+  background-color: #0f172a;  /* bg-[#0f172a], matches card bg */
+  color: #22d3ee;             /* text-cyan-400 */
+}

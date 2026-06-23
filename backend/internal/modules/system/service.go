@@ -1214,6 +1214,7 @@ func objectTypeLabel(value string) string {
 	labels := map[string]string{
 		"auth":                  "认证会话",
 		"api":                   "API",
+		"data_source":           "数据源",
 		"system_config":         "系统配置",
 		"system_config_param":   "配置参数",
 		"system_config_change":  "配置变更",
@@ -1234,6 +1235,7 @@ func actionLabel(value string) string {
 		"permission.denied":                           "权限拒绝",
 		"auth.login.success":                          "登录成功",
 		"auth.login.failed":                           "登录失败",
+		"metadata.data_source.test":                   "测试数据源连接",
 		"system.config.initialized":                   "系统配置初始化",
 		"system.operation_log.export.created":         "创建审计导出",
 		"system.operation_log.status.updated":         "更新日志状态",

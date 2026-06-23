@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import toast from 'react-hot-toast';
 import { fetchOrchestrations, fetchDagNodes, fetchDagRunHistory, updateOrchestrationStatus, runOrchestration } from '../../services/api';
 import Breadcrumb from '../../components/common/Breadcrumb';
 import ErrorFallback from '../../components/common/ErrorFallback';
@@ -200,7 +201,7 @@ export default function TaskOrchestration() {
         <div className="w-64 flex-shrink-0 border-r border-slate-700/30 flex flex-col bg-slate-900/30">
           <div className="px-3 py-3 border-b border-slate-700/30 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">编排列表</span>
-            <button className="p-1 text-slate-400 hover:text-cyan-400 rounded"><Plus size={14} /></button>
+            <button onClick={() => toast('新建编排功能开发中', { icon: '🔧' })} className="p-1 text-slate-400 hover:text-cyan-400 rounded"><Plus size={14} /></button>
           </div>
           <div className="flex-1 overflow-y-auto">
             {loading ? (

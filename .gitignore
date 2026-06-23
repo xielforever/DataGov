@@ -12,3 +12,9 @@ __screenshots/
 _screenshot.cjs
 *.log
 *.tmp
+
+# dev-up runtime (pids/logs)
+/.run/
+
+# self-signed dev HTTPS cert
+/.cert/

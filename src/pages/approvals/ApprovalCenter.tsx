@@ -11,7 +11,7 @@ import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
 
 interface Approval {
   id: string;
-  moduleType: 'data_model' | 'data_standard' | 'code_value';
+  moduleType: 'data_model' | 'data_standard' | 'code_value' | 'asset_access' | 'security_policy' | 'development_publish';
   title: string;
   applicant: string;
   applyTime: string;
@@ -26,7 +26,10 @@ const MODULE_TYPES = {
   all: '全部模块',
   data_model: '数据建模',
   data_standard: '数据标准',
-  code_value: '码值管理'
+  code_value: '码值管理',
+  asset_access: '资产访问申请',
+  security_policy: '安全策略变更',
+  development_publish: '开发发布上线'
 };
 
 interface ApprovalCenterProps {
@@ -305,6 +308,27 @@ export default function ApprovalCenter({ viewType }: ApprovalCenterProps) {
                   <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 text-sm text-slate-300">
                     <p className="text-amber-400 mb-2">字典更新详情:</p>
                     <p className="font-mono text-xs bg-slate-900/50 p-2 rounded">{selectedApproval.payload?.diff}</p>
+                  </div>
+                )}
+                {selectedApproval.moduleType === 'asset_access' && (
+                  <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 text-sm text-slate-300 space-y-1.5">
+                    <p className="text-cyan-400">申请资产: {selectedApproval.payload?.assetName || '-'}</p>
+                    <p className="text-slate-400">申请权限: <span className="text-slate-200">{selectedApproval.payload?.permission || '只读'}</span></p>
+                    <p className="text-slate-400">有效期: <span className="text-slate-200">{selectedApproval.payload?.validPeriod || '永久'}</span></p>
+                    <p className="text-slate-400">用途说明: <span className="text-slate-200">{selectedApproval.payload?.usage || selectedApproval.reason}</span></p>
+                  </div>
+                )}
+                {selectedApproval.moduleType === 'security_policy' && (
+                  <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 text-sm text-slate-300">
+                    <p className="text-amber-400 mb-2">策略变更内容:</p>
+                    <p className="font-mono text-xs bg-slate-900/50 p-2 rounded whitespace-pre-wrap">{selectedApproval.payload?.policyChange || selectedApproval.payload?.diff || '-'}</p>
+                  </div>
+                )}
+                {selectedApproval.moduleType === 'development_publish' && (
+                  <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 text-sm text-slate-300 space-y-1.5">
+                    <p className="text-cyan-400">发布对象: {selectedApproval.payload?.target || '-'}</p>
+                    <p className="text-slate-400">版本: <span className="text-slate-200">{selectedApproval.payload?.version || '-'}</span></p>
+                    <p className="text-slate-400">变更摘要: <span className="text-slate-200">{selectedApproval.payload?.summary || selectedApproval.reason}</span></p>
                   </div>
                 )}
               </div>

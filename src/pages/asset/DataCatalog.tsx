@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { BarChart3, Building2, CircleDot, Copy, Database, Eye, HardDrive, Lock, MessageSquare, Plug, Search, Server, Table2, Tag, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Breadcrumb from '../../components/common/Breadcrumb';
-import { fetchAssetCatalog, fetchAssetCatalogDetail, fetchBusinessDomainOptions, fetchDataLayers, fetchSensitivities, fetchTagOptions, fetchAssetDataSources } from '../../services/api';
+import { fetchAssetCatalog, fetchAssetCatalogDetail, fetchBusinessDomainOptions, fetchDataLayers, fetchSensitivities, fetchTagOptions, fetchAssetDataSources, fetchMetadataQueryData } from '../../services/api';
 import { navigateTo } from '../../utils/navigation';
 import ErrorFallback from '../../components/common/ErrorFallback';
 import { TableSkeleton } from '../../components/common/Skeleton';
@@ -83,6 +83,21 @@ interface AssetDetail {
   };
 }
 
+// 整合自 MetadataQuery：跨类型检索的热词与保存查询。
+interface HotKeyword {
+  id: string;
+  keyword: string;
+  heat: number;
+}
+
+interface SavedQuery {
+  id: string;
+  name: string;
+  keyword: string;
+  description: string;
+  count: number;
+}
+
 export default function DataCatalog() {
   const [viewMode, setViewMode] = useState<ViewMode>('card');
   const [searchQuery, setSearchQuery] = useState('');
@@ -114,6 +129,12 @@ export default function DataCatalog() {
       fetchAssetDataSources().then((res) => {
         const nextSources = Array.from(new Set((res as Array<{ name: string; type?: string }>).map(d => d.type || d.name).filter(Boolean)));
         setSources(nextSources);
+      }),
+      // 整合自 MetadataQuery：拉取跨类型检索热词与保存查询。
+      fetchMetadataQueryData().then((data) => {
+        const payload = (data ?? {}) as { hotKeywords?: HotKeyword[]; savedQueries?: SavedQuery[] };
+        if (Array.isArray(payload.hotKeywords)) setHotKeywords(payload.hotKeywords);
+        if (Array.isArray(payload.savedQueries)) setSavedQueries(payload.savedQueries);
       }),
     ]).catch(() => {});
   }, []);
@@ -167,6 +188,9 @@ const [layers, setLayers] = useState<string[]>([]);
 const [sensitivities, setSensitivities] = useState<string[]>([]);
 const [sources, setSources] = useState<string[]>([]);
 const [tagOptions, setTagOptions] = useState<string[]>([]);
+  // 整合自 MetadataQuery：热词与保存查询（跨类型检索能力）。
+  const [hotKeywords, setHotKeywords] = useState<HotKeyword[]>([]);
+  const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([]);
 
   const layerColors: Record<string, string> = {
     ODS: 'from-blue-500/20 to-blue-600/20 text-blue-300 border-blue-500/30',
@@ -285,10 +309,19 @@ const [tagOptions, setTagOptions] = useState<string[]>([]);
           </button>
         </div>
 
-        {/* 热门搜索 */}
+        {/* 热门搜索（整合自 MetadataQuery 热词，带热度） */}
         <div className="mt-4 flex items-center gap-2 flex-wrap">
           <span className="text-xs text-slate-500">热门搜索</span>
-          {['用户订单', '用户画像', '销售报表', '商品维度', '风控评分'].map((tag) => (
+          {hotKeywords.length > 0 ? hotKeywords.slice(0, 6).map((h) => (
+            <button
+              key={h.id}
+              onClick={() => { setSearchQuery(h.keyword); setCurrentPage(1); }}
+              className="px-2.5 py-1 text-xs rounded-md bg-white/5 text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 border border-white/5 hover:border-cyan-500/30 transition inline-flex items-center gap-1"
+            >
+              {h.keyword}
+              <span className="text-[10px] text-slate-600">{h.heat.toLocaleString()}</span>
+            </button>
+          )) : ['用户订单', '用户画像', '销售报表', '商品维度', '风控评分'].map((tag) => (
             <button
               key={tag}
               onClick={() => { setSearchQuery(tag); setCurrentPage(1); }}
@@ -298,6 +331,24 @@ const [tagOptions, setTagOptions] = useState<string[]>([]);
             </button>
           ))}
         </div>
+
+        {/* 保存的查询（整合自 MetadataQuery，点击应用关键词检索） */}
+        {savedQueries.length > 0 && (
+          <div className="mt-3 flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-slate-500">保存的查询</span>
+            {savedQueries.map((q) => (
+              <button
+                key={q.id}
+                onClick={() => { setSearchQuery(q.keyword); setCurrentPage(1); }}
+                title={q.description}
+                className="px-2.5 py-1 text-xs rounded-md bg-cyan-500/5 text-cyan-300/80 hover:bg-cyan-500/15 border border-cyan-500/20 transition inline-flex items-center gap-1"
+              >
+                {q.name}
+                <span className="text-[10px] text-slate-600">{q.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 主区域：左侧筛'+ 右侧列表 */}
@@ -808,16 +859,28 @@ function AssetDetailDrawer({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button className="flex-1 px-4 py-2 text-xs rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white hover:shadow-lg hover:shadow-cyan-500/30 transition">
+              <button
+                onClick={() => { toast.success(`已发起「${asset.name}」访问权限申请，请前往审批中心跟踪进度`); navigateTo('approvals-applies'); }}
+                className="flex-1 px-4 py-2 text-xs rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 text-white hover:shadow-lg hover:shadow-cyan-500/30 transition"
+              >
                 申请权限
               </button>
-              <button className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition">
+              <button
+                onClick={() => toast('资产收藏能力建设中（演示态），将接入个人收藏中心')}
+                className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition"
+              >
                 收藏
               </button>
-              <button className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition">
+              <button
+                onClick={() => { navigator.clipboard?.writeText(asset.name); toast.success('已复制资产标识到剪贴板'); }}
+                className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition"
+              >
                 <span className="inline-flex items-center gap-1.5"><Copy className="h-3.5 w-3.5" />复制</span>
               </button>
-              <button className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition">
+              <button
+                onClick={() => toast('资产分享能力建设中（演示态），将接入协作分享')}
+                className="px-4 py-2 text-xs rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition"
+              >
                 分享
               </button>
             </div>

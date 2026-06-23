@@ -84,6 +84,9 @@ const AssetRegister: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     setLoadingOptions(true);
+    // 资产注册一次性消费「注册选项聚合接口」(dataSources/databases/tables/domains/layers/tags)，
+    // 不单独直查数据源列表；与 AssetOverview 使用的专用 fetchAssetDataSources 各司其职，
+    // 避免两页各自重复拉取数据源（O7 边界约定）。
     fetchAssetRegisterOptions()
       .then((data) => {
         const options = data as {

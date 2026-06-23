@@ -1,5 +1,6 @@
 import path from "path";
 import { fileURLToPath } from "url";
+import fs from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
@@ -13,6 +14,16 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const backendTarget = env.VITE_BACKEND_TARGET || "http://127.0.0.1:8080";
 
+  // 自签 HTTPS 仅在 dev 下启用。远程浏览器经 HTTP 局域网 IP 访问时，
+  // 浏览器会拒绝注册 service worker（SW 要求 secure context），导致 MSW 无法工作、
+  // 所有 mock 端点失效。HTTPS 下 SW 可正常注册。证书在 .cert/（gitignored）。
+  const certKey = path.resolve(__dirname, ".cert/key.pem");
+  const certFile = path.resolve(__dirname, ".cert/cert.pem");
+  const devHttps =
+    mode !== "production" && fs.existsSync(certKey) && fs.existsSync(certFile)
+      ? { key: fs.readFileSync(certKey), cert: fs.readFileSync(certFile) }
+      : undefined;
+
   return {
     plugins: [react(), tailwindcss(), viteSingleFile()],
     resolve: {
@@ -21,6 +32,13 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      // host is set via the CLI --host flag (scripts/dev-up.sh uses 0.0.0.0 so the
+      // dev server is reachable via the machine's LAN IP, not just 127.0.0.1).
+      // allowedHosts lets browsers reach vite via that external IP/hostname
+      // without vite's default Host check returning 403.
+      allowedHosts: true,
+      // HTTPS 让远程浏览器能注册 service worker (MSW)。证书见上方 devHttps。
+      https: devHttps,
       proxy: {
         "/api/v1/auth": {
           target: backendTarget,
@@ -30,7 +48,7 @@ export default defineConfig(({ mode }) => {
           target: backendTarget,
           changeOrigin: true,
         },
-        "/api/v1/metadata/data-sources": {
+        "/api/v1/metadata": {
           target: backendTarget,
           changeOrigin: true,
         },

@@ -3,10 +3,13 @@ import {
   fetchDashboardStats,
   fetchDashboardRecentTables,
   fetchDashboardQualityTrends,
-  fetchDashboardTasks
+  fetchDashboardTasks,
+  fetchLineageData
 } from '../../services/api';
 import { StatsSkeleton, CardSkeleton, TableSkeleton } from '../../components/common/Skeleton';
 import ErrorFallback from '../../components/common/ErrorFallback';
+import { navigateTo } from '../../utils/navigation';
+import toast from 'react-hot-toast';
 
 const Dashboard: React.FC = () => {
   const [timeRange, setTimeRange] = useState('6months');
@@ -15,21 +18,31 @@ const Dashboard: React.FC = () => {
   const [recentTables, setRecentTables] = useState<Array<Record<string, unknown>>>([]);
   const [qualityTrends, setQualityTrends] = useState<Array<Record<string, unknown>>>([]);
   const [tasks, setTasks] = useState<Array<Record<string, unknown>>>([]);
+  // 血缘概览：驱动血缘分析卡的统计，替代原硬编码 13 表 / 14 链路。
+  const [lineageStats, setLineageStats] = useState<{ nodes: number; edges: number } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [statsData, tablesData, trendsData, tasksData] = await Promise.all([
+        const [statsData, tablesData, trendsData, tasksData, lineageData] = await Promise.all([
           fetchDashboardStats(),
           fetchDashboardRecentTables(),
           fetchDashboardQualityTrends(),
-          fetchDashboardTasks()
+          fetchDashboardTasks(),
+          fetchLineageData().catch(() => null),
         ]);
         setStats(statsData);
         setRecentTables(tablesData);
         setQualityTrends(trendsData);
         setTasks(tasksData);
+        if (lineageData) {
+          const payload = lineageData as { nodes?: unknown[]; edges?: unknown[] };
+          setLineageStats({
+            nodes: Array.isArray(payload.nodes) ? payload.nodes.length : 0,
+            edges: Array.isArray(payload.edges) ? payload.edges.length : 0,
+          });
+        }
       } catch (error) {
         console.error('Failed to load dashboard data:', error);
       } finally {
@@ -102,7 +115,7 @@ const Dashboard: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-white">工作</h1>
+            <h1 className="text-2xl font-bold text-white">个人工作台</h1>
             <span className="px-2.5 py-1 text-xs bg-gradient-to-r from-cyan-500/10 to-blue-500/10 text-cyan-400 rounded-full border border-cyan-500/20 font-medium">
               数据治理开发平台
             </span>
@@ -110,13 +123,19 @@ const Dashboard: React.FC = () => {
           <p className="text-slate-400 text-sm mt-1.5">欢迎回来，张三丰 · 数据治理负责人 · 上次登录 2025-01-15 09:30</p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="px-4 py-2.5 bg-slate-800/80 border border-slate-700 text-slate-300 rounded-lg hover:bg-slate-700 hover:text-white transition-all text-sm flex items-center gap-2">
+          <button
+            onClick={() => toast.success('工作台报告导出任务已提交，完成后可在消息通知查看')}
+            className="px-4 py-2.5 bg-slate-800/80 border border-slate-700 text-slate-300 rounded-lg hover:bg-slate-700 hover:text-white transition-all text-sm flex items-center gap-2"
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
             导出报告
           </button>
-          <button className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 text-white rounded-lg hover:from-cyan-500 hover:to-blue-500 transition-all text-sm shadow-lg shadow-cyan-500/25 flex items-center gap-2 font-medium">
+          <button
+            onClick={() => navigateTo('script-dev')}
+            className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 text-white rounded-lg hover:from-cyan-500 hover:to-blue-500 transition-all text-sm shadow-lg shadow-cyan-500/25 flex items-center gap-2 font-medium"
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
@@ -128,17 +147,19 @@ const Dashboard: React.FC = () => {
       {/* ========== 快捷操作（移到最上面'========== */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
-          { label: '数据表注册', icon: 'M12 4v16m8-8H4', color: 'from-cyan-500 to-blue-500', bg: 'bg-cyan-500/8' },
-          { label: '质量规则配置', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', color: 'from-green-500 to-emerald-500', bg: 'bg-green-500/8' },
-          { label: '血缘关系分析', icon: 'M13 10V3L4 14h7v7l9-11h-7z', color: 'from-purple-500 to-pink-500', bg: 'bg-purple-500/8' },
-          { label: '元数据采集', icon: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7', color: 'from-orange-500 to-amber-500', bg: 'bg-orange-500/8' },
-          { label: '数据标准管理', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', color: 'from-blue-500 to-indigo-500', bg: 'bg-blue-500/8' },
-          { label: '敏感数据扫描', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', color: 'from-rose-500 to-red-500', bg: 'bg-rose-500/8' },
-          { label: '调度任务管理', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z', color: 'from-teal-500 to-cyan-500', bg: 'bg-teal-500/8' },
-          { label: '数据地图', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0020 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7', color: 'from-violet-500 to-purple-500', bg: 'bg-violet-500/8' },
+          { label: '数据表注册', route: 'asset-register', icon: 'M12 4v16m8-8H4', color: 'from-cyan-500 to-blue-500', bg: 'bg-cyan-500/8' },
+          { label: '质量规则配置', route: 'quality-rules', icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', color: 'from-green-500 to-emerald-500', bg: 'bg-green-500/8' },
+          { label: '血缘关系分析', route: 'data-lineage', icon: 'M13 10V3L4 14h7v7l9-11h-7z', color: 'from-purple-500 to-pink-500', bg: 'bg-purple-500/8' },
+          { label: '元数据采集', route: 'metadata-collect', icon: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7', color: 'from-orange-500 to-amber-500', bg: 'bg-orange-500/8' },
+          { label: '数据标准管理', route: 'standard-def', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2', color: 'from-blue-500 to-indigo-500', bg: 'bg-blue-500/8' },
+          { label: '敏感数据扫描', route: 'sensitive-scan', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', color: 'from-rose-500 to-red-500', bg: 'bg-rose-500/8' },
+          { label: '调度任务管理', route: 'task-schedule', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z', color: 'from-teal-500 to-cyan-500', bg: 'bg-teal-500/8' },
+          { label: '数据地图', route: 'data-map', icon: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0020 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7', color: 'from-violet-500 to-purple-500', bg: 'bg-violet-500/8' },
         ].map((action, index) => (
           <button
             key={index}
+            onClick={() => navigateTo(action.route)}
+            title={`前往${action.label}`}
             className={`group relative flex flex-col items-center gap-2.5 p-3 sm:p-4 ${action.bg} rounded-xl hover:bg-slate-700/40 transition-all text-center border border-slate-700/40 hover:border-slate-600/60 overflow-hidden`}
           >
             {/* hover 微光 */}
@@ -423,7 +444,10 @@ const Dashboard: React.FC = () => {
               </svg>
               新建任务
             </button>
-            <button className="text-cyan-400 text-xs hover:text-cyan-300 flex items-center gap-1 font-medium px-2">
+            <button
+              onClick={() => navigateTo('quality-monitor')}
+              className="text-cyan-400 text-xs hover:text-cyan-300 flex items-center gap-1 font-medium px-2"
+            >
               查看全部
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -549,7 +573,10 @@ const Dashboard: React.FC = () => {
           ))}
         </div>
 
-        <button className="w-full mt-4 py-2.5 text-sm text-slate-500 hover:text-cyan-400 border border-dashed border-slate-700 hover:border-cyan-500/30 rounded-lg transition-all hover:bg-cyan-500/5 flex items-center justify-center gap-1.5">
+        <button
+          onClick={() => navigateTo('task-orchestration')}
+          className="w-full mt-4 py-2.5 text-sm text-slate-500 hover:text-cyan-400 border border-dashed border-slate-700 hover:border-cyan-500/30 rounded-lg transition-all hover:bg-cyan-500/5 flex items-center justify-center gap-1.5"
+        >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
           </svg>
@@ -573,7 +600,10 @@ const Dashboard: React.FC = () => {
             </h3>
             <p className="text-slate-500 text-xs mt-1">全链路数据流向追踪与影响分析</p>
           </div>
-          <button className="px-4 py-2 text-xs bg-gradient-to-r from-cyan-500/10 to-purple-500/10 text-cyan-400 border border-cyan-500/20 rounded-lg hover:border-cyan-500/40 hover:bg-cyan-500/15 transition-all font-medium flex items-center gap-1.5">
+          <button
+            onClick={() => navigateTo('data-lineage')}
+            className="px-4 py-2 text-xs bg-gradient-to-r from-cyan-500/10 to-purple-500/10 text-cyan-400 border border-cyan-500/20 rounded-lg hover:border-cyan-500/40 hover:bg-cyan-500/15 transition-all font-medium flex items-center gap-1.5"
+          >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>
@@ -840,9 +870,9 @@ const Dashboard: React.FC = () => {
               ))}
             </div>
             <div className="flex items-center gap-4 text-[11px] text-slate-500">
-              <span>13 个数据表</span>
+              <span>{lineageStats ? `${lineageStats.nodes} 个数据节点` : '13 个数据节点'}</span>
               <span>·</span>
-              <span>14 条血缘链路</span>
+              <span>{lineageStats ? `${lineageStats.edges} 条血缘链路` : '14 条血缘链路'}</span>
               <span>·</span>
               <span className="flex items-center gap-1">
                 <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
@@ -874,7 +904,10 @@ const Dashboard: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <button className="text-cyan-400 text-xs hover:text-cyan-300 flex items-center gap-1 font-medium">
+            <button
+              onClick={() => navigateTo('data-source')}
+              className="text-cyan-400 text-xs hover:text-cyan-300 flex items-center gap-1 font-medium"
+            >
               查看全部
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />

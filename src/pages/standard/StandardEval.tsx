@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { fetchStandardEvaluations, triggerStandardEvaluation, exportStandardEvalReport } from "../../services/api";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import {
@@ -73,15 +73,25 @@ export default function StandardEval() {
   const [isExporting, setIsExporting] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'info', msg: string } | null>(null);
 
-  useEffect(() => {
-    fetchStandardEvaluations().then((res) => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetchStandardEvaluations();
       setData(res);
+    } catch {
+      setError(true);
+    } finally {
       setLoading(false);
-    });
+    }
   }, []);
 
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
   if (error) {
-    return <ErrorFallback onRetry={loadData} />;
+    return <ErrorFallback onRetry={() => void loadData()} />;
   }
   if (loading || !data) {
     return (

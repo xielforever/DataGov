@@ -4,22 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
+	"datagov/backend/internal/platform/drift"
 	"datagov/backend/internal/platform/idutil"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrScriptNotFound = errors.New("script not found")
+const queryJobPollTimeout = 35 * time.Second
+
+// DriftConnectionResolver 解析脚本执行所需的 Drift 连接（由 metadata 适配实现）。
+type DriftConnectionResolver interface {
+	ResolveForExecution(ctx context.Context, dataSourceID string) (drift.Instance, int64, string, error)
+}
 
 type Service struct {
-	db     *pgxpool.Pool
-	logger *slog.Logger
+	db          *pgxpool.Pool
+	logger      *slog.Logger
+	driftClient *drift.Client
+	resolver    DriftConnectionResolver
 }
+
+var ErrScriptNotFound = errors.New("script not found")
 
 type Script struct {
 	ID               string            `json:"id"`
@@ -75,11 +86,11 @@ type PublishResult struct {
 	Message    string `json:"message"`
 }
 
-func NewService(db *pgxpool.Pool, logger *slog.Logger) *Service {
+func NewService(db *pgxpool.Pool, logger *slog.Logger, driftClient *drift.Client, resolver DriftConnectionResolver) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{db: db, logger: logger}
+	return &Service{db: db, logger: logger, driftClient: driftClient, resolver: resolver}
 }
 
 func (service *Service) Bootstrap(ctx context.Context) error {
@@ -278,30 +289,101 @@ func (service *Service) RunScript(ctx context.Context, id string) (RunResult, er
 	if script.Type == "folder" {
 		return RunResult{}, errors.New("folder cannot run")
 	}
+	if strings.TrimSpace(script.Content) == "" {
+		return RunResult{}, errors.New("script content is empty")
+	}
+	if !isSQLScript(script) {
+		return RunResult{}, errors.New("当前仅支持 SQL 类脚本通过 Drift 执行")
+	}
+	if strings.TrimSpace(script.DataSourceID) == "" {
+		return RunResult{}, errors.New("请先为脚本选择数据源")
+	}
+	if service.driftClient == nil || service.resolver == nil {
+		return RunResult{}, errors.New("Drift 执行面未配置")
+	}
 
-	logs := []string{
-		"任务已启动",
-		"已进入受控运行模式：首期仅记录运行与返回预览，不直接执行用户脚本。",
-		"脚本：" + script.Name,
-		"方言：" + firstNonEmpty(script.Dialect, "未指定"),
-		"执行完成。",
+	runID := idutil.New("run")
+	startedAt := time.Now()
+	logs := []string{"任务已启动", "脚本：" + script.Name}
+
+	inst, connectionID, dialect, err := service.resolver.ResolveForExecution(ctx, script.DataSourceID)
+	if err != nil {
+		return service.recordFailedRun(ctx, id, runID, []string{
+			"任务已启动",
+			"解析 Drift 连接失败：" + err.Error(),
+		}, err.Error())
 	}
-	data := []map[string]any{
-		{"id": 1, "name": script.Name, "rows": 0, "status": "recorded"},
-		{"id": 2, "name": "safety_guard", "rows": 0, "status": "passed"},
+	logs = append(logs, fmt.Sprintf("Drift 实例：%s，connection_id=%d", inst.ID, connectionID))
+
+	job, results, err := service.driftClient.RunQueryJob(ctx, inst, drift.CreateQueryJobRequest{
+		ConnectionID: connectionID,
+		SQL:          script.Content,
+		Dialect:      mapScriptDialect(script, dialect),
+		Limit:        100,
+		ExternalRef:  "datagov:run:" + runID,
+	}, queryJobPollTimeout)
+	if err != nil {
+		logs = append(logs, "执行失败："+err.Error())
+		return service.recordFailedRun(ctx, id, runID, logs, err.Error())
 	}
+
+	logs = append(logs,
+		fmt.Sprintf("Query Job %s 状态：%s", job.ID, job.Status),
+		fmt.Sprintf("返回 %d 行", len(results.Items)),
+	)
+	if results.Truncated {
+		logs = append(logs, "结果已截断（受 Drift 行数/字节限制）")
+	}
+	logs = append(logs, "执行完成。")
 
 	logsJSON, _ := json.Marshal(logs)
-	dataJSON, _ := json.Marshal(data)
-	runID := idutil.New("run")
+	dataJSON, _ := json.Marshal(results.Items)
+	finishedAt := time.Now()
 	if _, err := service.db.Exec(ctx, `
-		INSERT INTO script_runs (id, script_id, status, logs, result_preview, started_at, finished_at)
-		VALUES ($1, $2, 'succeeded', $3, $4, now(), now())
-	`, runID, id, logsJSON, dataJSON); err != nil {
+		INSERT INTO script_runs (
+			id, script_id, status, logs, result_preview, drift_query_job_id, drift_instance_id,
+			started_at, finished_at
+		)
+		VALUES ($1, $2, 'succeeded', $3, $4, $5, $6, $7, $8)
+	`, runID, id, logsJSON, dataJSON, job.ID, inst.ID, startedAt, finishedAt); err != nil {
 		return RunResult{}, err
 	}
 
-	return RunResult{RunID: runID, Status: "succeeded", Logs: logs, Data: data}, nil
+	return RunResult{RunID: runID, Status: "succeeded", Logs: logs, Data: results.Items}, nil
+}
+
+func (service *Service) recordFailedRun(ctx context.Context, scriptID, runID string, logs []string, errMsg string) (RunResult, error) {
+	logsJSON, _ := json.Marshal(logs)
+	if _, err := service.db.Exec(ctx, `
+		INSERT INTO script_runs (id, script_id, status, logs, result_preview, error_message, started_at, finished_at)
+		VALUES ($1, $2, 'failed', $3, '[]', $4, now(), now())
+	`, runID, scriptID, logsJSON, errMsg); err != nil {
+		return RunResult{}, err
+	}
+	return RunResult{RunID: runID, Status: "failed", Logs: logs, Data: nil}, errors.New(errMsg)
+}
+
+func isSQLScript(script Script) bool {
+	if script.Type == "sql" {
+		return true
+	}
+	st := strings.ToLower(script.ScriptType)
+	return strings.Contains(st, "sql")
+}
+
+func mapScriptDialect(script Script, fallback string) string {
+	d := strings.ToLower(strings.TrimSpace(script.Dialect))
+	if d != "" {
+		if strings.Contains(d, "mysql") {
+			return "mysql"
+		}
+		return "postgresql"
+	}
+	st := strings.ToLower(script.ScriptType)
+	if strings.Contains(st, "mysql") {
+		return "mysql"
+	}
+	return fallback
 }
 
 func (service *Service) PublishScript(ctx context.Context, id string) (PublishResult, error) {

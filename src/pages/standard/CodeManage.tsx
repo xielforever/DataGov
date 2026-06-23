@@ -25,6 +25,9 @@ interface CodeValue {
   value: string;
   label: string;
   remark: string;
+  // 合并自 DataDict：排序与启用/停用状态。
+  sortOrder?: number;
+  status?: "active" | "inactive";
 }
 
 const TYPE_MAP: Record<string, string> = {
@@ -185,14 +188,14 @@ export default function CodeManage() {
       {/* 页面标题 */}
       <div className="flex items-center justify-between">
         <div>
-          <Breadcrumb items={[{ label: "数据标准" }, { label: "码值管理" }]} />
+          <Breadcrumb items={[{ label: "数据标准" }, { label: "码值与字典管理" }]} />
           <h1 className="flex items-center gap-3 text-2xl font-semibold text-white">
-            码值管理
+            码值与字典管理
             <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-xs text-cyan-300">
               {codeSets.length} 套标准代码
             </span>
           </h1>
-          <p className="mt-1 text-sm text-slate-400">管理国家、行业及企业内部的规范化标准代码表（Code Table）</p>
+          <p className="mt-1 text-sm text-slate-400">统一管理国家、行业、企业标准代码表与系统业务字典枚举值</p>
         </div>
         <div className="flex items-center gap-3">
           <button 
@@ -371,10 +374,10 @@ export default function CodeManage() {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-semibold text-white">码值列表</h3>
                 {!currentCodeSet.isBuiltIn && currentCodeSet.status === 'draft' && (
-                  <button 
+                  <button
                     onClick={() => {
                       setCodeValueMode("add");
-                      setCodeValueForm({});
+                      setCodeValueForm({ status: "active", sortOrder: codeValues.length + 1 });
                       setIsCodeValueModalOpen(true);
                     }}
                     className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
@@ -388,8 +391,10 @@ export default function CodeManage() {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-900/60 text-xs text-slate-400 border-b border-slate-800">
                     <tr>
+                      <th className="px-4 py-3 font-medium w-[60px]">排序</th>
                       <th className="px-4 py-3 font-medium">代码 (Value)</th>
                       <th className="px-4 py-3 font-medium">含义 (Label)</th>
+                      <th className="px-4 py-3 font-medium w-[80px]">状态</th>
                       <th className="px-4 py-3 font-medium">说明备注</th>
                       <th className="px-4 py-3 font-medium text-right">操作</th>
                     </tr>
@@ -397,27 +402,39 @@ export default function CodeManage() {
                   <tbody className="divide-y divide-slate-800/50">
                     {loadingValues ? (
                       <tr>
-                        <td colSpan={4} className="py-10 text-center">
+                        <td colSpan={6} className="py-10 text-center">
                           <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-slate-700 border-t-cyan-400" />
                         </td>
                       </tr>
                     ) : codeValues.length > 0 ? (
                       codeValues.map(cv => (
                         <tr key={cv.id} className="hover:bg-slate-800/30 group">
+                          <td className="px-4 py-3 text-slate-500 font-mono">{cv.sortOrder ?? '-'}</td>
                           <td className="px-4 py-3 font-mono text-cyan-400">{cv.value}</td>
                           <td className="px-4 py-3 text-white">{cv.label}</td>
+                          <td className="px-4 py-3">
+                            {cv.status === 'inactive' ? (
+                              <span className="inline-flex items-center gap-1 text-slate-500 text-xs">
+                                <span className="h-1.5 w-1.5 rounded-full bg-slate-500"></span>停用
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-emerald-400 text-xs">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>启用
+                              </span>
+                            )}
+                          </td>
                           <td className="px-4 py-3 text-xs text-slate-400">{cv.remark || '-'}</td>
                           <td className="px-4 py-3 text-right">
                             {!currentCodeSet.isBuiltIn && currentCodeSet.status === 'draft' && (
                               <div className="flex justify-end gap-3 opacity-0 group-hover:opacity-100 transition">
-                                <button 
+                                <button
                                   onClick={() => {
                                     setCodeValueMode("edit");
                                     setCodeValueForm(cv);
                                     setIsCodeValueModalOpen(true);
                                   }}
                                   className="text-xs text-cyan-400 hover:text-cyan-300">编辑</button>
-                                <button 
+                                <button
                                   onClick={() => {
                                     setCodeValueToDelete(cv);
                                     setIsDeleteConfirmOpen(true);
@@ -430,7 +447,7 @@ export default function CodeManage() {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-500 text-sm">暂无码值数据</td>
+                        <td colSpan={6} className="py-8 text-center text-slate-500 text-sm">暂无码值数据</td>
                       </tr>
                     )}
                   </tbody>
@@ -593,6 +610,29 @@ export default function CodeManage() {
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
                     placeholder="如: 男性"
                   />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-400">排序</label>
+                    <input
+                      type="number"
+                      value={codeValueForm.sortOrder || 0}
+                      onChange={(e) => setCodeValueForm({ ...codeValueForm, sortOrder: parseInt(e.target.value) || 0 })}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      placeholder="数字越小越靠前"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-400">状态</label>
+                    <select
+                      value={codeValueForm.status || "active"}
+                      onChange={(e) => setCodeValueForm({ ...codeValueForm, status: e.target.value as "active" | "inactive" })}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
+                    >
+                      <option value="active">启用</option>
+                      <option value="inactive">停用</option>
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-400">说明备注</label>

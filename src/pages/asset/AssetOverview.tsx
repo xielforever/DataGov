@@ -222,7 +222,7 @@ const AssetOverview: React.FC = () => {
             ))}
           </div>
           <button
-            onClick={() => toast.success('资产总览报表导出任务已提交')}
+            onClick={() => toast('资产总览报表导出能力建设中（演示态），将接入导出任务中心')}
             className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm text-slate-300 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/60 rounded-lg transition-colors"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -804,7 +804,7 @@ const AssetOverview: React.FC = () => {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                         </svg>
                       </button>
-                      <button onClick={() => toast.success('已加入资产收藏')} className="p-1.5 text-slate-400 hover:text-purple-400 hover:bg-slate-700/50 rounded transition-colors" title="收藏">
+                      <button onClick={() => toast('资产收藏能力建设中（演示态），将接入个人收藏中心')} className="p-1.5 text-slate-400 hover:text-purple-400 hover:bg-slate-700/50 rounded transition-colors" title="收藏">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                         </svg>

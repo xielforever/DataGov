@@ -211,9 +211,12 @@ export default function DataMap() {
               <span className="px-2 py-0.5 text-xs rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300">
                 可视化探索
               </span>
+              <span className="px-2 py-0.5 text-xs rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300/90">
+                演示态
+              </span>
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              通过可视化方式探索全域数据资产的分布、聚合与流向
+              通过可视化方式探索全域数据资产的分布、聚合与流向（当前为示例数据，将由资产目录与血缘快照驱动）
             </p>
           </div>
           <div className="flex items-center gap-2">

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import { KpiCard, Metric } from "../../components/common/KpiCard";
+import { AuditEventList } from "../../components/common/AuditEventList";
+import { ExportJobPanel } from "../../components/common/ExportJobPanel";
 import {
   AlertTriangle,
   Archive,
@@ -12,7 +14,6 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  XCircle,
 } from "lucide-react";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import {
@@ -24,13 +25,8 @@ import {
   fetchAuditLogRisks,
   updateAuditLogRiskStatus,
 } from "../../services/api";
-import ErrorFallback from '../../components/common/ErrorFallback';
-import { TableSkeleton } from '../../components/common/Skeleton';
-import Pagination from '../../components/common/Pagination';
-import { useTableSort } from '../../hooks/useTableSort';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
-import { useTableSelection } from '../../hooks/useTableSelection';
 
 type AuditResult = "allowed" | "blocked" | "reviewing";
 type RiskLevel = "high" | "medium" | "low";
@@ -185,9 +181,6 @@ export default function AuditLog() {
       return true;
     });
   }, [events, keyword, selectedResult, selectedRisk]);
-  const paginatedFilteredEvents = useMemo(() => {
-    return filteredEvents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredEvents, currentPage, pageSize]);
 
   const actionSummary = useMemo(() => {
     const map = new Map<string, number>();
@@ -236,9 +229,9 @@ export default function AuditLog() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <Breadcrumb items={[{ label: "数据安全" }, { label: "审计日志" }]} />
+          <Breadcrumb items={[{ label: "数据安全" }, { label: "数据安全审计" }]} />
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold text-white">
-            审计日志
+            数据安全审计
             <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-xs text-cyan-300">
               追踪覆盖 {overview.traceCoverage}%
             </span>
@@ -307,8 +300,16 @@ export default function AuditLog() {
               </button>
             </div>
           </div>
-          <div className="space-y-3 p-4">
-            {paginatedFilteredEvents.map((event) => {
+          <AuditEventList
+            events={filteredEvents}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            total={filteredEvents.length}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+            gridClassName="space-y-3"
+            emptyText="当前条件下没有审计事件"
+            renderItem={(event) => {
               const result = resultConfig[event.result];
               const risk = riskConfig[event.risk];
               const level = levelConfig[event.level];
@@ -338,9 +339,8 @@ export default function AuditLog() {
                   <p className="mt-3 rounded-md border border-slate-800 bg-slate-900 p-2 text-xs leading-5 text-slate-400">{event.detail}</p>
                 </article>
               );
-            })}
-            {paginatedFilteredEvents.length === 0 && <div className="py-10 text-center text-sm text-slate-500">当前条件下没有审计事件</div>}
-          </div>
+            }}
+          />
         </section>
 
         <section className="rounded-lg border border-slate-800 bg-slate-900/60">
@@ -388,42 +388,35 @@ export default function AuditLog() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="rounded-lg border border-slate-800 bg-slate-900/60">
-          <div className="border-b border-slate-800 p-4">
-            <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-              <Download className="h-4 w-4 text-cyan-300" />
-              审计导出任务
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">管理面向合规、内控和问题追踪的审计证据包。</p>
-          </div>
-          <div className="grid gap-3 p-4 xl:grid-cols-2">
-            {exports.map((item) => {
-              const status = exportStatusConfig[item.status];
-              return (
-                <article key={item.id} className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ${status.bg} ${status.color}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-                        {status.label}
-                      </span>
-                      <h3 className="mt-2 text-sm font-medium text-white">{item.name}</h3>
-                      <div className="mt-1 text-xs text-slate-500">{item.requester} · {item.format}</div>
-                    </div>
-                    <button disabled={item.status !== "ready"} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">
-                      {item.status === "ready" ? <Download className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  <p className="mt-3 text-xs leading-5 text-slate-400">{item.scope}</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                    <Metric label="创建时间" value={item.createdAt} />
-                    <Metric label="过期时间" value={item.expiresAt} />
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <ExportJobPanel
+          icon={Download}
+          title="审计导出任务"
+          description="管理面向合规、内控和问题追踪的审计证据包。"
+          iconTone="text-cyan-300"
+          jobs={exports}
+          toViewModel={(item) => ({
+            id: item.id,
+            name: item.name,
+            subtitle: `${item.requester} · ${item.format}`,
+            scope: item.scope,
+            downloadable: item.status === "ready",
+          })}
+          renderStatusBadge={(item) => {
+            const status = exportStatusConfig[item.status];
+            return (
+              <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ${status.bg} ${status.color}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                {status.label}
+              </span>
+            );
+          }}
+          renderMetrics={(item) => (
+            <>
+              <Metric label="创建时间" value={item.createdAt} />
+              <Metric label="过期时间" value={item.expiresAt} />
+            </>
+          )}
+        />
 
         <section className="rounded-lg border border-slate-800 bg-slate-900/60">
           <div className="border-b border-slate-800 p-4">
@@ -484,40 +477,4 @@ export default function AuditLog() {
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  desc,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  desc: string;
-  icon: LucideIcon;
-  tone: string;
-}) {
-  return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <div className="text-xs text-slate-500">{label}</div>
-          <div className="mt-2 text-2xl font-semibold text-white">{value}</div>
-          <div className="mt-1 text-xs text-slate-500">{desc}</div>
-        </div>
-        <div className={`rounded-lg border border-slate-700 bg-slate-950 p-2 ${tone}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-md border border-slate-800 bg-slate-900/70 p-2">
-      <div className="text-[10px] text-slate-500">{label}</div>
-      <div className="mt-1 break-words font-semibold text-slate-200">{value}</div>
-    </div>
-  );
-}
+// KpiCard / Metric 抽至共享组件 src/components/common/KpiCard

@@ -1418,47 +1418,6 @@ export const mockStandardEvalData = {
   ]
 };
 
-export const mockDataDictCategories = [
-  { id: "cat-1", name: "用户与账户", code: "USER_DOMAIN", parentId: null },
-  { id: "cat-1-1", name: "证件类型", code: "DICT_ID_TYPE", parentId: "cat-1" },
-  { id: "cat-1-2", name: "用户性别", code: "DICT_GENDER", parentId: "cat-1" },
-  { id: "cat-1-3", name: "账户状态", code: "DICT_ACCT_STATUS", parentId: "cat-1" },
-  { id: "cat-2", name: "商品与类目", code: "PROD_DOMAIN", parentId: null },
-  { id: "cat-2-1", name: "商品状态", code: "DICT_PROD_STATUS", parentId: "cat-2" },
-  { id: "cat-2-2", name: "品牌产地", code: "DICT_BRAND_ORIGIN", parentId: "cat-2" },
-  { id: "cat-3", name: "交易与订单", code: "TRADE_DOMAIN", parentId: null },
-  { id: "cat-3-1", name: "订单状态", code: "DICT_ORDER_STATUS", parentId: "cat-3" },
-  { id: "cat-3-2", name: "支付方式", code: "DICT_PAY_METHOD", parentId: "cat-3" },
-  { id: "cat-4", name: "通用基础", code: "COMMON_DOMAIN", parentId: null },
-  { id: "cat-4-1", name: "是否标识", code: "DICT_YES_NO", parentId: "cat-4" },
-];
-
-export const mockDataDictItems: Record<string, any[]> = {
-  "DICT_GENDER": [
-    { id: "itm-1", dictCode: "DICT_GENDER", itemValue: "0", itemLabel: "未知", sortOrder: 1, status: "active", remark: "用户未填写或无法推断" },
-    { id: "itm-2", dictCode: "DICT_GENDER", itemValue: "1", itemLabel: "男", sortOrder: 2, status: "active", remark: "男性" },
-    { id: "itm-3", dictCode: "DICT_GENDER", itemValue: "2", itemLabel: "女", sortOrder: 3, status: "active", remark: "女性" },
-  ],
-  "DICT_ORDER_STATUS": [
-    { id: "itm-4", dictCode: "DICT_ORDER_STATUS", itemValue: "10", itemLabel: "待付款", sortOrder: 1, status: "active", remark: "订单已创建，等待用户支付" },
-    { id: "itm-5", dictCode: "DICT_ORDER_STATUS", itemValue: "20", itemLabel: "已付款", sortOrder: 2, status: "active", remark: "用户支付成功，等待发货" },
-    { id: "itm-6", dictCode: "DICT_ORDER_STATUS", itemValue: "30", itemLabel: "已发货", sortOrder: 3, status: "active", remark: "商品已发出" },
-    { id: "itm-7", dictCode: "DICT_ORDER_STATUS", itemValue: "40", itemLabel: "已完成", sortOrder: 4, status: "active", remark: "用户确认收货或系统自动确认" },
-    { id: "itm-8", dictCode: "DICT_ORDER_STATUS", itemValue: "90", itemLabel: "已取消", sortOrder: 5, status: "active", remark: "用户主动取消或超时未支付取消" },
-    { id: "itm-9", dictCode: "DICT_ORDER_STATUS", itemValue: "99", itemLabel: "售后退款", sortOrder: 6, status: "inactive", remark: "历史状态，现已拆分至售后状态机" },
-  ],
-  "DICT_YES_NO": [
-    { id: "itm-10", dictCode: "DICT_YES_NO", itemValue: "Y", itemLabel: "是", sortOrder: 1, status: "active", remark: "表示肯定、启用、有效等" },
-    { id: "itm-11", dictCode: "DICT_YES_NO", itemValue: "N", itemLabel: "否", sortOrder: 2, status: "active", remark: "表示否定、停用、无效等" },
-  ],
-  "DICT_PAY_METHOD": [
-    { id: "itm-12", dictCode: "DICT_PAY_METHOD", itemValue: "wxpay", itemLabel: "微信支付", sortOrder: 1, status: "active", remark: "" },
-    { id: "itm-13", dictCode: "DICT_PAY_METHOD", itemValue: "alipay", itemLabel: "支付宝", sortOrder: 2, status: "active", remark: "" },
-    { id: "itm-14", dictCode: "DICT_PAY_METHOD", itemValue: "unionpay", itemLabel: "云闪付", sortOrder: 3, status: "active", remark: "" },
-    { id: "itm-15", dictCode: "DICT_PAY_METHOD", itemValue: "applepay", itemLabel: "Apple Pay", sortOrder: 4, status: "active", remark: "" },
-    { id: "itm-16", dictCode: "DICT_PAY_METHOD", itemValue: "balance", itemLabel: "余额支付", sortOrder: 5, status: "active", remark: "" },
-  ]
-};
 
 export const mockCodeSets = [
   { id: "cs-001", code: "GB_T_2261_1", name: "人的性别代码", source: "国标(GB/T 2261.1-2003)", type: "national", status: "published", itemCount: 4, updateTime: "2026-01-10", creator: "系统内置", isBuiltIn: true },
@@ -1470,35 +1429,35 @@ export const mockCodeSets = [
 
 export const mockCodeValues: Record<string, any[]> = {
   "GB_T_2261_1": [
-    { id: "cv-1", value: "0", label: "未知的性别", remark: "未说明的性别" },
-    { id: "cv-2", value: "1", label: "男性", remark: "" },
-    { id: "cv-3", value: "2", label: "女性", remark: "" },
-    { id: "cv-4", value: "9", label: "未说明的性别", remark: "" }
+    { id: "cv-1", value: "0", label: "未知的性别", remark: "未说明的性别", sortOrder: 1, status: "active" },
+    { id: "cv-2", value: "1", label: "男性", remark: "", sortOrder: 2, status: "active" },
+    { id: "cv-3", value: "2", label: "女性", remark: "", sortOrder: 3, status: "active" },
+    { id: "cv-4", value: "9", label: "未说明的性别", remark: "", sortOrder: 4, status: "active" }
   ],
   "GB_T_3304": [
-    { id: "cv-51", value: "01", label: "汉族", remark: "Han" },
-    { id: "cv-52", value: "02", label: "蒙古族", remark: "Mongol" },
-    { id: "cv-53", value: "03", label: "回族", remark: "Hui" },
-    { id: "cv-54", value: "04", label: "藏族", remark: "Zang" },
-    { id: "cv-55", value: "05", label: "维吾尔族", remark: "Uyghur" }
+    { id: "cv-51", value: "01", label: "汉族", remark: "Han", sortOrder: 5, status: "active" },
+    { id: "cv-52", value: "02", label: "蒙古族", remark: "Mongol", sortOrder: 6, status: "active" },
+    { id: "cv-53", value: "03", label: "回族", remark: "Hui", sortOrder: 7, status: "active" },
+    { id: "cv-54", value: "04", label: "藏族", remark: "Zang", sortOrder: 8, status: "active" },
+    { id: "cv-55", value: "05", label: "维吾尔族", remark: "Uyghur", sortOrder: 9, status: "active" }
   ],
   "JR_T_0002": [
-    { id: "cv-5", value: "CNY", label: "人民币", remark: "中国法定货币" },
-    { id: "cv-6", value: "USD", label: "美元", remark: "美国法定货币" },
-    { id: "cv-7", value: "EUR", label: "欧元", remark: "欧元区法定货币" },
-    { id: "cv-8", value: "HKD", label: "港元", remark: "中国香港法定货币" },
-    { id: "cv-9", value: "GBP", label: "英镑", remark: "英国法定货币" }
+    { id: "cv-5", value: "CNY", label: "人民币", remark: "中国法定货币", sortOrder: 10, status: "active" },
+    { id: "cv-6", value: "USD", label: "美元", remark: "美国法定货币", sortOrder: 11, status: "active" },
+    { id: "cv-7", value: "EUR", label: "欧元", remark: "欧元区法定货币", sortOrder: 12, status: "active" },
+    { id: "cv-8", value: "HKD", label: "港元", remark: "中国香港法定货币", sortOrder: 13, status: "active" },
+    { id: "cv-9", value: "GBP", label: "英镑", remark: "英国法定货币", sortOrder: 14, status: "active" }
   ],
   "ENT_DEPT": [
-    { id: "cv-61", value: "D001", label: "总裁办", remark: "公司最高管理部门" },
-    { id: "cv-62", value: "D002", label: "研发中心", remark: "负责产品研发" },
-    { id: "cv-63", value: "D003", label: "市场部", remark: "负责市场营销与推广" }
+    { id: "cv-61", value: "D001", label: "总裁办", remark: "公司最高管理部门", sortOrder: 15, status: "active" },
+    { id: "cv-62", value: "D002", label: "研发中心", remark: "负责产品研发", sortOrder: 16, status: "active" },
+    { id: "cv-63", value: "D003", label: "市场部", remark: "负责市场营销与推广", sortOrder: 17, status: "active" }
   ],
   "GB_T_2260": [
-    { id: "cv-71", value: "110000", label: "北京市", remark: "直辖市" },
-    { id: "cv-72", value: "310000", label: "上海市", remark: "直辖市" },
-    { id: "cv-73", value: "440000", label: "广东省", remark: "省级行政区" },
-    { id: "cv-74", value: "330000", label: "浙江省", remark: "省级行政区" }
+    { id: "cv-71", value: "110000", label: "北京市", remark: "直辖市", sortOrder: 18, status: "active" },
+    { id: "cv-72", value: "310000", label: "上海市", remark: "直辖市", sortOrder: 19, status: "active" },
+    { id: "cv-73", value: "440000", label: "广东省", remark: "省级行政区", sortOrder: 20, status: "active" },
+    { id: "cv-74", value: "330000", label: "浙江省", remark: "省级行政区", sortOrder: 21, status: "active" }
   ]
 };
 
@@ -1636,7 +1595,7 @@ export const mockDevelopmentModels = [
 
 export interface Approval {
   id: string;
-  moduleType: 'data_model' | 'data_standard' | 'code_value' | 'script';
+  moduleType: 'data_model' | 'data_standard' | 'code_value' | 'asset_access' | 'security_policy' | 'development_publish';
   title: string;
   applicant: string;
   applyTime: string;
@@ -1688,6 +1647,49 @@ export const mockApprovals: Approval[] = [
     payload: {
       codeSetId: "cs-002",
       diff: "更新项: +2"
+    }
+  },
+  {
+    id: "ap-asset-1",
+    moduleType: "asset_access",
+    title: "申请访问敏感资产: dwd_user_profile",
+    applicant: "小昭",
+    applyTime: "2026-04-20 09:15:00",
+    reason: "用户增长周报需要读取画像特征",
+    status: "pending",
+    payload: {
+      assetName: "dwd_user_profile",
+      permission: "只读（脱敏）",
+      validPeriod: "30 天",
+      usage: "用户增长周报需要读取画像特征"
+    }
+  },
+  {
+    id: "ap-security-1",
+    moduleType: "security_policy",
+    title: "申请调整 L3 敏感字段访问策略",
+    applicant: "赵敏",
+    applyTime: "2026-04-20 10:30:00",
+    reason: "放开风控组对手机号的查询权限",
+    status: "pending",
+    payload: {
+      policyChange: "字段 phone_num 访问策略：L3 限定风控组只读（原：全部禁止）"
+    }
+  },
+  {
+    id: "ap-dev-1",
+    moduleType: "development_publish",
+    title: "申请发布任务编排: 订单实时宽表链路",
+    applicant: "张无忌",
+    applyTime: "2026-04-19 16:40:00",
+    reason: "新增实时聚合节点，需上线生产",
+    status: "approved",
+    processTime: "2026-04-19 17:10:00",
+    processor: "管理员",
+    payload: {
+      target: "任务编排 order_realtime_wide",
+      version: "v1.3.0",
+      summary: "新增 dws_order_realtime 聚合节点并接入下游 ADS"
     }
   }
 ];

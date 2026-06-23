@@ -1,0 +1,121 @@
+{
+  "sessions": [
+    {
+      "sessionId": "BajieAsk-agent-1-vzsv6fuj",
+      "sessionKey": "1",
+      "name": "全栈工程师",
+      "role": "fullstack_dev",
+      "roleLabel": "全栈工程师",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:06:11.397Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-2-vnbnywgu",
+      "sessionKey": "2",
+      "name": "Go 开发",
+      "role": "go_dev",
+      "roleLabel": "Go 开发",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:06:11.397Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-3-0coykqge",
+      "sessionKey": "3",
+      "name": "品牌与视觉方向",
+      "role": "brand_visual_direction",
+      "roleLabel": "品牌与视觉方向",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:06:11.397Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-4-0hi4k0ew",
+      "sessionKey": "4",
+      "name": "React Development",
+      "role": "react_development",
+      "roleLabel": "React Development",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:10:15.141Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-5-cj4h8q1s",
+      "sessionKey": "5",
+      "name": "API 工程",
+      "role": "api_engineering",
+      "roleLabel": "API 工程",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:12:58.554Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-6-dhpdloy4",
+      "sessionKey": "6",
+      "name": "后端工程",
+      "role": "backend_dev",
+      "roleLabel": "后端工程",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:12:58.554Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-7-s63izboa",
+      "sessionKey": "7",
+      "name": "全栈工程师",
+      "role": "fullstack_dev",
+      "roleLabel": "全栈工程师",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:12:58.554Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-8-k7z1lcga",
+      "sessionKey": "8",
+      "name": "全栈工程师",
+      "role": "fullstack_dev",
+      "roleLabel": "全栈工程师",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:12:58.554Z",
+      "composerId": "",
+      "model": ""
+    },
+    {
+      "sessionId": "BajieAsk-agent-9-pff35cz7",
+      "sessionKey": "9",
+      "name": "全栈工程师",
+      "role": "fullstack_dev",
+      "roleLabel": "全栈工程师",
+      "agentStatus": "waiting_for_instruction",
+      "waiting": false,
+      "instanceId": "BajieAsk-win-bcd739ff-237d-4f0f-b4d1-",
+      "createdAt": "2026-06-18T07:12:58.554Z",
+      "composerId": "",
+      "model": ""
+    }
+  ]
+}

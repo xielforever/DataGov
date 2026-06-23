@@ -77,17 +77,17 @@ type StatItem = {
 };
 
 const statusMeta: Record<MaintainStatus, { label: string; className: string }> = {
-  pending: { label: '待维', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
-  'in-progress': { label: '维护', className: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' },
-  review: { label: '待审', className: 'border-purple-500/30 bg-purple-500/10 text-purple-300' },
-  completed: { label: '已完', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
+  pending: { label: '待维护', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
+  'in-progress': { label: '维护中', className: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' },
+  review: { label: '待审核', className: 'border-purple-500/30 bg-purple-500/10 text-purple-300' },
+  completed: { label: '已完成', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
 };
 
 const orderStatusMeta: Record<WorkOrderStatus, { label: string; className: string }> = {
   todo: { label: '待处', className: 'border-amber-500/30 bg-amber-500/10 text-amber-300' },
-  processing: { label: '处理', className: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' },
-  review: { label: '待审', className: 'border-purple-500/30 bg-purple-500/10 text-purple-300' },
-  done: { label: '已完', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
+  processing: { label: '处理中', className: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' },
+  review: { label: '待审核', className: 'border-purple-500/30 bg-purple-500/10 text-purple-300' },
+  done: { label: '已完成', className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
 };
 
 const priorityMeta: Record<WorkOrder['priority'], string> = {
@@ -268,9 +268,9 @@ export default function MetadataManage() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <Breadcrumb items={[{ label: '元数据管' }, { label: '元数据维' }]} />
-          <h1 className="text-2xl font-bold text-white">元数据维</h1>
-          <p className="mt-1 text-sm text-slate-400">围绕表描述、字段注释、负责人、标准映射与版本快照，完成元数据的持续维护和闭环治理'</p>
+          <Breadcrumb items={[{ label: '元数据管理' }, { label: '元数据维护' }]} />
+          <h1 className="text-2xl font-bold text-white">元数据维护</h1>
+          <p className="mt-1 text-sm text-slate-400">围绕表描述、字段注释、负责人、标准映射与版本快照，完成元数据的持续维护和闭环治理。</p>
         </div>
         <div className="flex items-center gap-3">
           <button className="rounded-lg border border-slate-700/60 bg-slate-800/50 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-600 hover:text-white">
@@ -305,7 +305,7 @@ export default function MetadataManage() {
 
       <div className="flex items-center gap-1 rounded-xl border border-slate-700/50 bg-slate-800/60 p-1">
         {([
-          { key: 'assets', label: '待维护资', icon: '🧩' },
+          { key: 'assets', label: '待维护资产', icon: '🧩' },
           { key: 'orders', label: '维护工单', icon: '📮' },
           { key: 'snapshots', label: '版本快照', icon: '🕘' },
         ] as const).map((item) => (
@@ -342,10 +342,10 @@ export default function MetadataManage() {
               <div className="flex flex-wrap gap-2">
                 {([
                   { key: 'all', label: '全部' },
-                  { key: 'pending', label: '待维' },
-                  { key: 'in-progress', label: '维护' },
-                  { key: 'review', label: '待审' },
-                  { key: 'completed', label: '已完' },
+                  { key: 'pending', label: '待维护' },
+                  { key: 'in-progress', label: '维护中' },
+                  { key: 'review', label: '待审核' },
+                  { key: 'completed', label: '已完成' },
                 ] as const).map((item) => (
                   <button
                     key={item.key}
@@ -540,7 +540,7 @@ export default function MetadataManage() {
             <span>快照版本</span>
             <span>变更字段</span>
             <span>类型</span>
-            <span>维护'</span>
+            <span>维护状态</span>
             <span>时间</span>
           </div>
           <div className="divide-y divide-slate-700/40">
@@ -693,7 +693,7 @@ export default function MetadataManage() {
                   </div>
 
                   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-                    <h3 className="mb-4 text-sm font-semibold text-white">待维护问</h3>
+                    <h3 className="mb-4 text-sm font-semibold text-white">待维护问题</h3>
                     <div className="space-y-2">
                       {selectedAsset.issues.length > 0 ? selectedAsset.issues.map((issue) => (
                         <div key={issue} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-sm text-slate-300">
@@ -701,7 +701,7 @@ export default function MetadataManage() {
                           <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">待处'</span>
                         </div>
                       )) : (
-                        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-sm text-emerald-300">当前资产暂无待维护问题'</div>
+                        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-sm text-emerald-300">当前资产暂无待维护问题。</div>
                       )}
                     </div>
                   </div>
@@ -711,7 +711,7 @@ export default function MetadataManage() {
               {detailTab === 'fields' && (
                 <div className="space-y-4">
                   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-400">
-                    这里聚焦字段级维护。点击“补齐注释”可快速完成缺失字段说明，后续可进一步接入批量维护与标准映射流程'                  </div>
+                    这里聚焦字段级维护。点击“补齐注释”可快速完成缺失字段说明，后续可进一步接入批量维护与标准映射流程。                  </div>
                   <div className="space-y-3">
                     {selectedAsset.fields.map((field) => (
                       <div key={field.name} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
@@ -733,7 +733,7 @@ export default function MetadataManage() {
                               补齐注释
                             </button>
                           ) : (
-                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">已维'</span>
+                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">已维护</span>
                           )}
                         </div>
                       </div>

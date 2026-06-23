@@ -79,12 +79,10 @@ const pageTitles: Record<string, string> = {
   'metadata-model': '元数据模型',
   'metadata-collect': '元数据采集',
   'metadata-manage': '元数据维护',
-  'metadata-query': '元数据查询',
   'standard-def': '标准定义',
   'standard-map': '标准映射',
   'standard-eval': '标准评估',
-  'data-dict': '数据字典',
-  'code-manage': '码值管理',
+  'code-manage': '码值与字典',
   'quality-rules': '质量规则',
   'quality-check': '质量核查',
   'quality-monitor': '质量监控',
@@ -112,8 +110,9 @@ const pageTitles: Record<string, string> = {
   'org-manage': '组织管理',
   notification: '消息通知',
   'operation-log': '操作日志',
-  'ops-monitor': '运维监控',
   'system-config': '系统配置',
+  'drift-integration': '数据面集成',
+  'tag-vocabulary': '标签词表',
 };
 
 const iconMap: Record<string, ComponentType<{ className?: string }>> = {

@@ -69,13 +69,22 @@ go run ./backend/cmd/datagov-api --migrate-only
 go run ./backend/cmd/datagov-api --check-migrations
 ```
 
-后端默认监听：
+后端默认监听（端口由 `.env.local` 的 `DATAGOV_API_PORT` 控制）：
 
 ```text
 http://127.0.0.1:8080
 ```
 
-健康检查：
+> ⚠️ 若 `8080` 已被占用（例如本仓库所在主机的 `/opt/lineage/bge/server.py` 长期占用 8080），请在 `.env.local` 中同时修改 `DATAGOV_API_PORT` 与 `VITE_BACKEND_TARGET` 使两者保持一致，例如使用 `8091`：
+>
+> ```ini
+> DATAGOV_API_PORT=8091
+> VITE_BACKEND_TARGET=http://127.0.0.1:8091
+> ```
+>
+> 这两个变量必须同步，否则前端代理会指向错误端口。
+
+健康检查（把 `8080` 换成实际端口）：
 
 ```powershell
 curl http://127.0.0.1:8080/api/v1/health
@@ -188,3 +197,35 @@ CI 会在 GitHub Actions 中执行前端构建和 Go 测试；真实数据库、
 - **Redis 失败**：检查 `DATAGOV_REDIS_ADDR`、`DATAGOV_REDIS_DB` 和网络连通性。
 - **MiniMax 失败**：先确认后端环境变量，不要在前端或请求体中传 token；供应商异常时允许记录原因并临时 MSW 兜底。
 - **PowerShell 显示乱码**：优先用 UTF-8 工具或编辑器查看文件内容，不要因为终端 code page 误判文件编码。
+
+## 8. Linux/macOS 环境陷阱与一键启动
+
+下面几个是**机器环境层面**的坑，与项目代码无关，但会让 `go run` / `npm run dev` 直接失败。仓库已内置配置或脚本自动规避，了解原因便于排查：
+
+1. **`npm install` 静默跳过 devDependencies**：若主机设置了 `NODE_ENV=production` 或全局 `npm config omit=dev`，`npm install` 不会安装 vite、typescript、tailwind 等开发依赖，构建随即报 `Cannot find module 'vite'`。
+   - 仓库根目录 `.npmrc` 已写入 `include=dev`，对**本项目**强制安装开发依赖，无需修改全局配置。
+
+2. **Go 工具链不在 `PATH`**：部分镜像把 Go 装在 `/usr/local/go/bin` 但未加入 `PATH`，直接报 `go: not found`。
+   - 已通过 `go env -w GOPROXY=...` 固化用户级 Go 配置；但 `PATH` 属于 shell/系统，请自行 `export PATH=/usr/local/go/bin:$PATH` 或写进 `~/.bashrc`。
+
+3. **Go 模块代理 `proxy.golang.org` 不可达**：在内网或部分网络环境下默认 proxy 超时，`go build` 报 `i/o timeout`。
+   - 已用 `go env -w GOPROXY=https://goproxy.cn,direct` 固化（写入 `~/.config/go/env`，对所有 Go 项目生效且可逆）。
+
+4. **`8080` 被无关服务占用**：本仓库所在主机的 `/opt/lineage/bge/server.py`（embedding 服务）长期占用 8080，会导致 DataGov 后端启动后 health 返回 404。
+   - 见上文「启动后端」的端口说明，改用空闲端口（如 8091）并同步 `DATAGOV_API_PORT` 与 `VITE_BACKEND_TARGET`。
+
+一键启动脚本 `scripts/dev-up.sh` 已封装上述 PATH 探测、proxy 回退、端口配置和进程组管理（Linux/macOS）：
+
+```bash
+# 启动前后端（在干净的 shell 中即可，无需手动 export PATH/proxy）
+bash scripts/dev-up.sh          # 等价于 backend + frontend
+
+# 单独启动
+bash scripts/dev-up.sh backend
+bash scripts/dev-up.sh frontend
+
+# 停止并释放端口
+bash scripts/dev-up.sh stop
+```
+
+脚本会读取 `.env.local`，自动等待 health 就绪，把 PID 与日志写到 `.run/`（已加入 `.gitignore`）。

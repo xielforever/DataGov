@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -324,24 +324,23 @@ function GovernanceHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const loadData = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const overview = await fetchHomeGovernanceOverview() as HomeGovernanceOverview;
-        setData(overview);
-      } catch (loadError) {
-        setError(true);
-        console.error("Failed to load home governance overview:", loadError);
-        setError("首页治理总览数据加载失败，请刷新重试。");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const overview = await fetchHomeGovernanceOverview() as HomeGovernanceOverview;
+      setData(overview);
+    } catch (loadError) {
+      console.error("Failed to load home governance overview:", loadError);
+      setError("首页治理总览数据加载失败，请刷新重试。");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const domains = useMemo(() => {
     if (!data) return [];
@@ -372,9 +371,12 @@ function GovernanceHome() {
       <header className="flex flex-col gap-2">
         <div>
           <div className="text-xs font-medium text-cyan-300">数据治理平台首页</div>
-          <h1 className="mt-2 text-2xl font-bold text-white">数据全生命周期治理总览</h1>
+          <h1 className="mt-2 flex flex-wrap items-center gap-3 text-2xl font-bold text-white">
+            治理战略总览
+            <span className="px-2 py-0.5 text-xs rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-normal">数据全生命周期治理总览</span>
+          </h1>
           <p className="mt-2 max-w-5xl text-sm leading-6 text-slate-400">
-            首页按“规划准入、治理资产、加工供给、运营闭环”组织数据从产生、入湖、资产化、治理、加工、服务、消费到归档退役的完整路径，开发只是其中一段。
+            首页按“规划准入、治理资产、加工供给、运营闭环”组织数据从产生、入湖、资产化、治理、加工、服务、消费到归档退役的完整路径，开发只是其中一段。个人工作与待办请前往「工作台」。
           </p>
         </div>
       </header>

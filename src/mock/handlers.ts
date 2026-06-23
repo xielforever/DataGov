@@ -38,8 +38,6 @@ import {
   mockStandardDefinitions,
   mockStandardMappings,
   mockStandardEvalData,
-  mockDataDictCategories,
-  mockDataDictItems,
   mockCodeSets,
   mockCodeValues,
   mockApprovals,
@@ -179,6 +177,35 @@ const businessDomainColors = [
 ];
 
 const formatTimestamp = () => new Date().toISOString().replace('T', ' ').substring(0, 16);
+
+// 数据源 ↔ Drift 实例绑定内存 store（离线 mock 用，与后端 datasource_drift_bindings 表语义一致）。
+// 创建数据源时写入；详情抽屉查询/补绑/解绑都走此 store。
+// 结构：{ datasourceId, instanceId, instanceName, endpoint, tags, connName, registerStatus, registerMessage, registeredAt, updatedAt }
+const driftBindingStore: any[] = [];
+
+// mock 可选 Drift 实例（与 /metadata/drift-instances 端点返回一致，供 binding 展示/补绑选择）
+const mockDriftInstanceCatalog = [
+  { id: 'drift-dev-cn1', name: 'dev-Drift (cn1)', endpoint: 'http://127.0.0.1:8090', tags: { env: 'dev', region: 'cn' }, status: 'up', description: '开发环境（国内）主实例' },
+  { id: 'drift-dev-cn2', name: 'dev-Drift (cn2)', endpoint: 'http://127.0.0.1:8095', tags: { env: 'dev', region: 'cn' }, status: 'up', description: '开发环境（国内）冗余实例' },
+  { id: 'drift-prd-cn1', name: 'prd-Drift (cn1)', endpoint: 'http://10.40.64.10:8090', tags: { env: 'prd', region: 'cn' }, status: 'up', description: '生产环境（国内）实例' },
+];
+
+// mock Drift 支持的数据源类型（与 /metadata/supported-db-types 端点返回一致，前端据此渲染类型选择列表）。
+// registrable: true 表示 Drift 数据面当前实际可注册连接；false 表示 Drift 知道此类型但尚不能代理。
+const mockSupportedDbTypes = [
+  { type: 'MySQL',        dbType: 'mysql',        displayName: 'MySQL',        category: '关系型',   defaultPort: 3306,  registrable: true  },
+  { type: 'PostgreSQL',   dbType: 'postgresql',   displayName: 'PostgreSQL',   category: '关系型',   defaultPort: 5432,  registrable: true  },
+  { type: 'Oracle',       dbType: 'oracle',       displayName: 'Oracle',       category: '关系型',   defaultPort: 1521,  registrable: false },
+  { type: 'Hive',         dbType: 'hive',         displayName: 'Hive',         category: '大数据',   defaultPort: 10000, registrable: false },
+  { type: 'Kafka',        dbType: 'kafka',        displayName: 'Kafka',        category: '消息队列', defaultPort: 9092,  registrable: false },
+  { type: 'ClickHouse',   dbType: 'clickhouse',   displayName: 'ClickHouse',   category: 'OLAP',     defaultPort: 8123,  registrable: false },
+  { type: 'MongoDB',      dbType: 'mongodb',      displayName: 'MongoDB',      category: 'NoSQL',    defaultPort: 27017, registrable: false },
+  { type: 'Redis',        dbType: 'redis',        displayName: 'Redis',        category: 'NoSQL',    defaultPort: 6379,  registrable: false },
+  { type: 'Elasticsearch', dbType: 'elasticsearch', displayName: 'Elasticsearch', category: '搜索引擎', defaultPort: 9200, registrable: false },
+  { type: 'Doris',        dbType: 'doris',        displayName: 'Doris',        category: 'OLAP',     defaultPort: 9030,  registrable: false },
+];
+// mock 实际可注册 Drift 的类型子集（与 registrable: true 一致）
+const mockDriftRegistrableTypes = mockSupportedDbTypes.filter((t) => t.registrable).map((t) => t.type);
 
 const aiConversations = [...mockAiConversations] as AiConversation[];
 const aiConversationMessages: Record<string, AiConversationMessage[]> = {
@@ -1623,6 +1650,61 @@ export const handlers = [
       data: mockSystemConfigOverview
     });
   }),
+  http.get('/api/v1/system/drift-status', () => {
+    if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
+    // 离线 mock：联邦两实例（其中一实例降级，便于演示聚合视图）
+    return HttpResponse.json({
+      code: 0,
+      data: {
+        configured: true,
+        reachable: true,
+        overallStatus: 'some_down',
+        instances: [
+          { instanceId: 'drift-dev-cn1', endpoint: 'http://127.0.0.1:8090', tags: { env: 'dev', region: 'cn' }, reachable: true, status: 'ok', version: 'dev', error: '' },
+          { instanceId: 'drift-dev-cn2', endpoint: 'http://127.0.0.1:8095', tags: { env: 'dev', region: 'cn' }, reachable: false, status: 'unreachable', version: '', error: 'drift health check failed: connection refused' },
+        ],
+        registeredCount: 3,
+        checkedAt: new Date().toISOString(),
+        message: '1/2 个 Drift 实例不可达，控制面操作将路由到健康实例。',
+      },
+    });
+  }),
+  // 列出全部 Drift 实例（当 VITE_REAL_METADATA_DATA_SOURCES=true 时穿透到真实后端）。
+  http.get('/api/v1/metadata/drift-instances', ({ request }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    // 列出全部实例（不按 env 过滤——tags.env 只是标识，与数据源 env 命名空间不同，
+    // 强匹配会漏掉实例，与后端 ListDriftInstances 一致）。env 查询参数仅兼容旧调用，忽略。
+    void request;
+    return HttpResponse.json({ code: 0, data: mockDriftInstanceCatalog });
+  }),
+  // 自动纳管 Drift 实例（联邦握手自动获取 token）。Mock 仅演示成功路径；
+  // 真实联调由 VITE_REAL_METADATA_DATA_SOURCES !== 'false' 时 passthrough 到后端（后端调 Drift 握手端点）。
+  // token 不回显（敏感），仅返回 instance 公共视图 + handshake:'ok'。
+  // 注：datagov_id 不在请求体——后端从全局配置 DATAGOV_ID 注入；id 由后端自动生成（mock 用随机串模拟）。
+  http.post('/api/v1/metadata/drift-instances/provision', async ({ request }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    const body = await request.json() as { name?: string; endpoint?: string; tags?: Record<string, string>; description?: string };
+    if (!body.name || !body.endpoint) {
+      return HttpResponse.json({ code: 400, message: '缺少必填字段（name/endpoint）' }, { status: 400 });
+    }
+    if (body.name.trim() === body.endpoint.trim()) {
+      return HttpResponse.json({ code: 400, message: '实例名称不能与 endpoint 相同' }, { status: 400 });
+    }
+    return HttpResponse.json({
+      code: 0,
+      data: {
+        instance: {
+          id: 'drift_' + Math.random().toString(36).slice(2, 12),
+          name: body.name,
+          endpoint: body.endpoint,
+          tags: body.tags ?? {},
+          status: 'up',
+          description: body.description ?? '',
+        },
+        handshake: 'ok',
+      },
+    });
+  }),
   http.get('/api/v1/system/config-params', ({ request }) => {
     if (import.meta.env.VITE_REAL_SYSTEM_MANAGEMENT !== 'false') return passthrough();
     const url = new URL(request.url);
@@ -2045,6 +2127,7 @@ export const handlers = [
   }),
 
   // Metadata endpoints
+  // 数据源列表（当 VITE_REAL_METADATA_DATA_SOURCES=true 时穿透到真实后端）。
   http.get('/api/v1/metadata/data-sources', () => {
     if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
     return HttpResponse.json({
@@ -2053,7 +2136,8 @@ export const handlers = [
     });
   }),
   http.post('/api/v1/metadata/data-sources', async ({ request }) => {
-    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    // 创建端点不再穿透到后端：Drift registrable 语义由 mock 层独立处理，
+    // 避免后端未重编译时 registrable=false 的类型仍被要求传 Drift 实例。
     const data = await request.json() as any;
     const sourceStore = mockAllDataSources as any[];
     const newSource = {
@@ -2065,7 +2149,7 @@ export const handlers = [
       host: data.host || '127.0.0.1',
       port: Number(data.port || 3306),
       database: data.database || 'default',
-      version: data.version || '待检测',
+      version: '待检测',
       owner: data.owner || '待分配',
       department: data.department || '未分配组织',
       env: data.env || '开发',
@@ -2078,8 +2162,34 @@ export const handlers = [
       description: data.description || '新接入数据源，等待元数据采集完成。',
       tags: data.tags || ['新接入'],
     };
+    // Drift 实例选择独立于 env/tags，是纯用户可选行为：Drift 支持的类型
+    // 必须至少选一个实例用于数据面注册（与后端 CreateDataSource 入口校验一致）。
+    const driftSupported = mockDriftRegistrableTypes.includes(newSource.type);
+    const selectedIds: string[] = Array.isArray(data.driftInstanceIds) ? data.driftInstanceIds : [];
+    if (driftSupported && selectedIds.length === 0) {
+      return HttpResponse.json({ code: 400, message: `${newSource.type} 数据源需至少选择一个 Drift 实例用于数据面注册` }, { status: 400 });
+    }
     sourceStore.unshift(newSource);
-    return HttpResponse.json({ code: 0, data: newSource });
+    // 解析目标实例：仅注册用户多选的（不再按 env 缩窄，也不未选兜底注册全部）。
+    const targetInstances = driftSupported
+      ? mockDriftInstanceCatalog.filter((i) => selectedIds.includes(i.id))
+      : [];
+    const bindings = targetInstances.map((inst) => {
+      const binding = {
+        datasourceId: newSource.id, instanceId: inst.id, instanceName: inst.name, endpoint: inst.endpoint, tags: inst.tags,
+        connName: `datagov_${newSource.id}`, registerStatus: 'registered', registerMessage: '已注册',
+        registeredAt: formatTimestamp(), updatedAt: formatTimestamp(),
+      };
+      driftBindingStore.push(binding);
+      return { instanceId: inst.id, registered: true, message: '已注册' };
+    });
+    const successCount = bindings.filter((b) => b.registered).length;
+    const driftRegistration = !driftSupported
+      ? { registered: false, message: '该类型暂未接入 Drift 数据面，测试连接暂不可用', bindings: [] }
+      : targetInstances.length === 0
+        ? { registered: false, message: '未选择且未匹配到可用的 Drift 实例，数据源已创建（可稍后绑定）', bindings: [] }
+        : { registered: successCount > 0, message: `已注册到 ${successCount}/${targetInstances.length} 个 Drift 实例`, bindings };
+    return HttpResponse.json({ code: 0, data: { dataSource: newSource, driftRegistration } });
   }),
   http.post('/api/v1/metadata/data-sources/:id/sync', ({ params }) => {
     if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
@@ -2096,6 +2206,14 @@ export const handlers = [
     };
     return HttpResponse.json({ code: 0, data: sourceStore[index] });
   }),
+  http.get('/api/v1/metadata/data-sources/:id/sync-runs', () => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    return HttpResponse.json({ code: 0, data: [] });
+  }),
+  http.post('/api/v1/metadata/data-sources/:id/preview', () => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    return HttpResponse.json({ code: 0, data: { items: [], columns: [], rowCount: 0, truncated: false } });
+  }),
   http.post('/api/v1/metadata/data-sources/:id/status', async ({ request, params }) => {
     if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
     const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -2111,6 +2229,76 @@ export const handlers = [
       lastSyncTime: formatTimestamp(),
     };
     return HttpResponse.json({ code: 0, data: sourceStore[index] });
+  }),
+  http.post('/api/v1/metadata/data-sources/:id/test', ({ params }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    const id = Array.isArray(params.id) ? params.id[0] : params.id;
+    const sourceStore = mockAllDataSources as any[];
+    const found = sourceStore.find((source) => source.id === id);
+    if (!found) {
+      return HttpResponse.json({ code: 404, message: 'Data source not found' }, { status: 404 });
+    }
+    // 契约优先经 Drift 代理：离线 mock 用 status 判定成败，via 标注路径。
+    const ok = found.status !== 'offline';
+    found.status = ok ? 'online' : 'warning';
+    return HttpResponse.json({
+      code: 0,
+      data: {
+        status: ok ? 'success' : 'failed',
+        latencyMs: 20 + Math.floor(Math.random() * 80),
+        message: ok ? 'Drift 代理连接成功' : 'Drift 代理连接失败：目标不可达',
+        checkedAt: new Date().toISOString(),
+        sample: { via: 'drift' },
+      },
+    });
+  }),
+  // 数据源 ↔ Drift 实例绑定查询（当 VITE_REAL_METADATA_DATA_SOURCES=true 时穿透到真实后端）。
+  http.get('/api/v1/metadata/data-sources/:id/drift-bindings', ({ params }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    const id = Array.isArray(params.id) ? params.id[0] : params.id;
+    const items = driftBindingStore.filter((b) => b.datasourceId === id);
+    return HttpResponse.json({ code: 0, data: items });
+  }),
+  http.post('/api/v1/metadata/data-sources/:id/drift-bindings/:instanceId', ({ params }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    const id = Array.isArray(params.id) ? params.id[0] : params.id;
+    const instanceId = Array.isArray(params.instanceId) ? params.instanceId[0] : params.instanceId;
+    const sourceStore = mockAllDataSources as any[];
+    const source = sourceStore.find((s) => s.id === id);
+    if (!source) {
+      return HttpResponse.json({ code: 404, message: 'Data source not found' }, { status: 404 });
+    }
+    const driftSupported = mockDriftRegistrableTypes.includes(source.type);
+    if (!driftSupported) {
+      return HttpResponse.json({ code: 0, data: { registered: false, message: '该类型暂未接入 Drift 数据面，无法补绑', bindings: [] } });
+    }
+    const inst = mockDriftInstanceCatalog.find((i) => i.id === instanceId);
+    if (!inst) {
+      return HttpResponse.json({ code: 0, data: { registered: false, message: 'Drift 实例不存在或已删除', bindings: [] } });
+    }
+    // 已存在则更新为 registered，否则新增
+    const existingIdx = driftBindingStore.findIndex((b) => b.datasourceId === id && b.instanceId === instanceId);
+    const now = formatTimestamp();
+    if (existingIdx >= 0) {
+      driftBindingStore[existingIdx] = { ...driftBindingStore[existingIdx], registerStatus: 'registered', registerMessage: '已注册', registeredAt: now, updatedAt: now };
+    } else {
+      driftBindingStore.push({
+        datasourceId: id, instanceId: inst.id, instanceName: inst.name, endpoint: inst.endpoint, tags: inst.tags,
+        connName: `datagov_${id}`, registerStatus: 'registered', registerMessage: '已注册', registeredAt: now, updatedAt: now,
+      });
+    }
+    return HttpResponse.json({ code: 0, data: { registered: true, message: `已注册到 1/1 个 Drift 实例`, bindings: [{ instanceId, registered: true, message: '已注册' }] } });
+  }),
+  http.delete('/api/v1/metadata/data-sources/:id/drift-bindings/:instanceId', ({ params }) => {
+    if (import.meta.env.VITE_REAL_METADATA_DATA_SOURCES !== 'false') return passthrough();
+    const id = Array.isArray(params.id) ? params.id[0] : params.id;
+    const instanceId = Array.isArray(params.instanceId) ? params.instanceId[0] : params.instanceId;
+    const idx = driftBindingStore.findIndex((b) => b.datasourceId === id && b.instanceId === instanceId);
+    if (idx === -1) {
+      return HttpResponse.json({ code: 404, message: 'Drift 绑定不存在' }, { status: 404 });
+    }
+    driftBindingStore.splice(idx, 1);
+    return HttpResponse.json({ code: 0, data: { datasourceId: id, instanceId } });
   }),
   http.get('/api/v1/metadata/query', () => {
     return HttpResponse.json({
@@ -2176,54 +2364,6 @@ export const handlers = [
   }),
   http.post('/api/v1/standard/evaluations/export', () => {
     return HttpResponse.json({ code: 0, data: { url: '/downloads/eval_report.pdf' } });
-  }),
-
-  // Dictionary endpoints
-  http.get('/api/v1/standard/dictionaries/categories', () => {
-    return HttpResponse.json({
-      code: 0,
-      data: mockDataDictCategories
-    });
-  }),
-  http.post('/api/v1/standard/dictionaries/categories', async ({ request }) => {
-    const data = await request.json();
-    const newCategory = { ...data as object, id: `cat-${Date.now()}` };
-    mockDataDictCategories.push(newCategory as any);
-    return HttpResponse.json({ code: 0, data: newCategory });
-  }),
-  http.get('/api/v1/standard/dictionaries/:code/items', ({ params }) => {
-    const { code } = params;
-    return HttpResponse.json({
-      code: 0,
-      data: mockDataDictItems[code as string] || []
-    });
-  }),
-  http.post('/api/v1/standard/dictionaries/:code/items', async ({ request, params }) => {
-    const { code } = params;
-    const data = await request.json();
-    const newItem = { ...data as object, id: `itm-${Date.now()}`, dictCode: code as string };
-    if (!mockDataDictItems[code as string]) {
-      mockDataDictItems[code as string] = [];
-    }
-    mockDataDictItems[code as string].push(newItem);
-    return HttpResponse.json({ code: 0, data: newItem });
-  }),
-  http.put('/api/v1/standard/dictionaries/:code/items/:id', async ({ request, params }) => {
-    const { code, id } = params;
-    const data = await request.json();
-    const items = mockDataDictItems[code as string] || [];
-    const index = items.findIndex(item => item.id === id);
-    if (index > -1) {
-      items[index] = { ...items[index], ...data as object };
-    }
-    return HttpResponse.json({ code: 0, data: items[index] });
-  }),
-  http.delete('/api/v1/standard/dictionaries/:code/items/:id', ({ params }) => {
-    const { code, id } = params;
-    if (mockDataDictItems[code as string]) {
-      mockDataDictItems[code as string] = mockDataDictItems[code as string].filter(item => item.id !== id);
-    }
-    return HttpResponse.json({ code: 0, data: null });
   }),
 
   // Code Manage endpoints

@@ -69,7 +69,7 @@ const DS_ICON: Record<string, { icon: string; color: string }> = {
 
 const STATUS_CFG = {
   running:     { label: '运行中', dot: 'bg-cyan-400 animate-pulse',    badge: 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/30' },
-  success:     { label: '已完成成', dot: 'bg-emerald-400',               badge: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' },
+  success:     { label: '已完成', dot: 'bg-emerald-400',                badge: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' },
   failed:      { label: '失败',   dot: 'bg-red-400',                   badge: 'bg-red-500/10 text-red-400 border border-red-500/30' },
   waiting:     { label: '等待中', dot: 'bg-slate-400',                 badge: 'bg-slate-500/10 text-slate-400 border border-slate-500/30' },
   paused:      { label: '已暂停', dot: 'bg-amber-400',                 badge: 'bg-amber-500/10 text-amber-400 border border-amber-500/30' },
@@ -77,24 +77,30 @@ const STATUS_CFG = {
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
-// 实时日志滚动组件
+// 实时日志滚动组件。初始日志由真实采集记录（fetchCollectRecords）映射而来，
+// 后续滚动为模拟增量（生产环境将接入采集引擎的实时日志推送 / SSE）。
 function LiveLogPanel({ taskId }: { taskId: string }) {
   const logsRef = useRef<HTMLDivElement>(null);
-  const [logs, setLogs] = useState<{ time: string; level: 'info' | 'warn' | 'error' | 'success'; msg: string }[]>([
-    { time: '02:00:00', level: 'info', msg: `[任务启动] 开始采集 prod-mysql-trade 全库元数据` },
-    { time: '02:00:01', level: 'info', msg: `[连接成功] 已建立数据库连接，版本 MySQL 8.0.32` },
-    { time: '02:00:02', level: 'info', msg: `[扫描库] 发现 1 个数据库: trade_db` },
-    { time: '02:00:03', level: 'info', msg: `[扫描表] trade_db 42 张表，开始逐表采集` },
-    { time: '02:00:05', level: 'success', msg: `[采集完成] ods_order (32 字段数', 主键: order_id)` },
-    { time: '02:00:07', level: 'success', msg: `[采集完成] ods_order_item (18 字段数', 主键: item_id)` },
-    { time: '02:00:09', level: 'success', msg: `[采集完成] ods_user (24 字段数', 主键: user_id)` },
-    { time: '02:00:11', level: 'success', msg: `[采集完成] ods_product (41 字段数', 主键: product_id)` },
-    { time: '02:00:14', level: 'warn',    msg: `[警告] dwd_order_detail 缺少字段注释 (12/28 已注释)` },
-    { time: '02:00:16', level: 'success', msg: `[采集完成] dwd_order_detail (28 字段)` },
-    { time: '02:00:19', level: 'success', msg: `[采集完成] dwd_order_pay (15 字段)` },
-    { time: '02:00:22', level: 'success', msg: `[采集完成] dim_user_tag (8 字段)` },
-    { time: '02:00:25', level: 'info',    msg: `[进度] 已完成成 28/42 张表 (66.7%)，已采集 256 个字段` },
-  ]);
+  const [logs, setLogs] = useState<{ time: string; level: 'info' | 'warn' | 'error' | 'success'; msg: string }[]>([]);
+
+  // 用真实采集记录初始化日志面板，替代原硬编码日志。
+  useEffect(() => {
+    let mounted = true;
+    fetchCollectRecords()
+      .then((records) => {
+        if (!mounted) return;
+        const init = (records as CollectRecord[]).slice(0, 8).map((r) => ({
+          time: (r.startTime || '').slice(11, 19) || '--:--:--',
+          level: r.status === 'failed' ? 'error' as const
+            : r.status === 'running' ? 'info' as const
+            : 'success' as const,
+          msg: `[${r.taskName}] ${r.dataSource} · 采集 ${r.tableCount} 表 / ${r.fieldCount} 字段${r.errorMsg ? ` · ${r.errorMsg}` : ''}`,
+        }));
+        if (init.length > 0) setLogs(init);
+      })
+      .catch(() => { /* 静默：加载失败不影响页面其他部分 */ });
+    return () => { mounted = false; };
+  }, []);
 
   useEffect(() => {
     if (!taskId) return;
@@ -103,11 +109,11 @@ function LiveLogPanel({ taskId }: { taskId: string }) {
       { level: 'success' as const, msg: `[采集完成] ads_sales_report (16 字段)` },
       { level: 'warn'    as const, msg: `[警告] ads_risk_score 发现新字段 risk_v3_score，已自动注册` },
       { level: 'success' as const, msg: `[采集完成] ads_risk_score (31 字段)` },
-      { level: 'info'    as const, msg: `[进度] 已完成成 32/42 张表 (76.2%)` },
+      { level: 'info'    as const, msg: `[进度] 已完成 32/42 张表 (76.2%)` },
       { level: 'success' as const, msg: `[采集完成] dim_product_category (12 字段)` },
       { level: 'success' as const, msg: `[采集完成] ods_payment (19 字段)` },
-      { level: 'info'    as const, msg: `[进度] 已完成成 42/42 张表 (100%)，开始生成元数据摘要` },
-      { level: 'success' as const, msg: `[任务完成] 本次共采集 42 张表, 386 个字段数', 耗时 124秒` },
+      { level: 'info'    as const, msg: `[进度] 已完成 42/42 张表 (100%)，开始生成元数据摘要` },
+      { level: 'success' as const, msg: `[任务完成] 本次共采集 42 张表，386 个字段，耗时 124 秒` },
     ];
     let i = 0;
     const timer = setInterval(() => {
@@ -228,7 +234,7 @@ export default function MetadataCollect() {
   return (
     <div className="space-y-6">
       {/* Breadcrumb */}
-      <Breadcrumb items={[{ label: '元数据管理' }, { label: '元数据采集集' }]} />
+      <Breadcrumb items={[{ label: '元数据管理' }, { label: '元数据采集' }]} />
 
       {/* Page Header */}
       <div className="flex items-start justify-between">
@@ -252,7 +258,7 @@ export default function MetadataCollect() {
         {[
           { label: '采集任务', value: stats.total, sub: '个任务', color: 'from-cyan-500 to-blue-500', icon: '📋' },
           { label: '运行中', value: stats.running, sub: '个任务', color: 'from-cyan-400 to-cyan-600', icon: '⚡' },
-          { label: '已完成成', value: stats.success, sub: '今日成功', color: 'from-emerald-500 to-green-500', icon: '⚡' },
+          { label: '已完成', value: stats.success, sub: '今日成功', color: 'from-emerald-500 to-green-500', icon: '⚡' },
           { label: '失败', value: stats.failed, sub: '需处理', color: 'from-red-500 to-rose-500', icon: '⚡' },
           { label: '已暂停', value: stats.paused, sub: '个任务', color: 'from-amber-500 to-orange-500', icon: '⚡' },
           { label: '今日执行', value: todaySuccess + todayFailed, sub: `成功 ${todaySuccess} / 失败 ${todayFailed}`, color: 'from-purple-500 to-violet-500', icon: '📅' },
@@ -864,7 +870,7 @@ export default function MetadataCollect() {
                     <label className="block text-sm font-medium text-slate-300 mb-1.5">任务名称 <span className="text-red-400">*</span></label>
                     <input
                       className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500/50 focus:outline-none"
-                      placeholder="如：交易库全量元数据采集集"
+                      placeholder="如：交易库全量元数据采集"
                       value={wizardForm.name}
                       onChange={e => setWizardForm(f => ({ ...f, name: e.target.value }))}
                     />
