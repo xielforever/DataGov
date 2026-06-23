@@ -15,18 +15,26 @@ import (
 	"datagov/backend/internal/modules/iam"
 	"datagov/backend/internal/modules/metadata"
 	systemmod "datagov/backend/internal/modules/system"
+	"datagov/backend/internal/modules/tagdict"
 	"datagov/backend/internal/platform/config"
+	"datagov/backend/internal/platform/drift"
+	"datagov/backend/internal/platform/drift/balancer"
 	"datagov/backend/internal/platform/httpx"
+	"datagov/backend/internal/platform/vault"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
 type Dependencies struct {
-	Config config.Config
-	DB     *pgxpool.Pool
-	Redis  *redis.Client
-	Logger *slog.Logger
+	Config      config.Config
+	DB          *pgxpool.Pool
+	Redis       *redis.Client
+	Logger      *slog.Logger
+	VaultClient *vault.Client // nil = 明文遗留模式
+	DriftClient *drift.Client // nil = 不向 Drift 注册连接
+	// Balancer Drift 联邦负载均衡策略；nil = 不启用（testViaDrift 退到 sequential）。
+	Balancer balancer.Policy
 }
 
 type Server struct {
@@ -39,6 +47,7 @@ type Server struct {
 	ai          *ai.Service
 	approvals   *approvals.Service
 	system      *systemmod.Service
+	tagdict     *tagdict.Service
 }
 
 func New(deps Dependencies) *Server {
@@ -47,16 +56,17 @@ func New(deps Dependencies) *Server {
 	}
 
 	server := &Server{
-		deps:        deps,
-		mux:         http.NewServeMux(),
-		iam:         iam.NewService(deps.DB, deps.Config.Auth, deps.Logger),
-		assets:      assets.NewService(deps.DB),
-		metadata:    metadata.NewService(deps.DB, deps.Config.Sample, deps.Logger),
-		development: development.NewService(deps.DB, deps.Logger),
-		ai:          ai.NewService(deps.DB, deps.Config.AI, deps.Logger, deps.Redis),
-		approvals:   approvals.NewService(deps.DB),
-		system:      systemmod.NewService(deps.DB),
+		deps: deps,
+		mux:  http.NewServeMux(),
+		iam:  iam.NewService(deps.DB, deps.Config.Auth, deps.Logger),
+		assets: assets.NewService(deps.DB),
 	}
+	server.metadata = metadata.NewService(deps.DB, deps.Config.Sample, deps.Logger, deps.VaultClient, deps.DriftClient, deps.Balancer)
+	server.development = development.NewService(deps.DB, deps.Logger, deps.DriftClient, metadata.DriftExecutionAdapter{Service: server.metadata})
+	server.ai = ai.NewService(deps.DB, deps.Config.AI, deps.Logger, deps.Redis)
+	server.approvals = approvals.NewService(deps.DB)
+	server.system = systemmod.NewService(deps.DB)
+	server.tagdict = tagdict.NewService(deps.DB)
 	server.routes()
 	return server
 }
@@ -97,7 +107,29 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/v1/metadata/data-sources", server.handleCreateDataSource)
 	server.mux.HandleFunc("POST /api/v1/metadata/data-sources/{id}/test", server.handleTestDataSource)
 	server.mux.HandleFunc("POST /api/v1/metadata/data-sources/{id}/sync", server.handleSyncDataSource)
+	server.mux.HandleFunc("GET /api/v1/metadata/data-sources/{id}/sync-runs", server.handleListDataSourceSyncRuns)
+	server.mux.HandleFunc("POST /api/v1/metadata/data-sources/{id}/preview", server.handlePreviewDataSource)
 	server.mux.HandleFunc("POST /api/v1/metadata/data-sources/{id}/status", server.handleUpdateDataSourceStatus)
+	// 数据源 ↔ Drift 实例绑定管理（详情抽屉「已绑定 Drift 实例」用：查询/补绑/解绑）
+	server.mux.HandleFunc("GET /api/v1/metadata/data-sources/{id}/drift-bindings", server.handleListDataSourceDriftBindings)
+	server.mux.HandleFunc("POST /api/v1/metadata/data-sources/{id}/drift-bindings/{instanceId}", server.handleRegisterDataSourceDriftBinding)
+	server.mux.HandleFunc("DELETE /api/v1/metadata/data-sources/{id}/drift-bindings/{instanceId}", server.handleUnbindDataSourceDriftBinding)
+	server.mux.HandleFunc("GET /api/v1/metadata/drift-instances", server.handleListDriftInstances)
+	server.mux.HandleFunc("GET /api/v1/metadata/supported-db-types", server.handleListSupportedDbTypes)
+	server.mux.HandleFunc("POST /api/v1/metadata/drift-instances", server.handleCreateDriftInstance)
+	server.mux.HandleFunc("POST /api/v1/metadata/drift-instances/provision", server.handleProvisionDriftInstance)
+	server.mux.HandleFunc("PUT /api/v1/metadata/drift-instances/{id}", server.handleUpdateDriftInstance)
+	server.mux.HandleFunc("DELETE /api/v1/metadata/drift-instances/{id}", server.handleDeleteDriftInstance)
+	// Drift 标签词表（受控词表）：键 + 每键可选值
+	server.mux.HandleFunc("GET /api/v1/system/tag-dictionary", server.handleListTagDictionary)
+	server.mux.HandleFunc("GET /api/v1/system/tag-keys", server.handleListTagKeys)
+	server.mux.HandleFunc("POST /api/v1/system/tag-keys", server.handleCreateTagKey)
+	server.mux.HandleFunc("PUT /api/v1/system/tag-keys/{id}", server.handleUpdateTagKey)
+	server.mux.HandleFunc("DELETE /api/v1/system/tag-keys/{id}", server.handleDeleteTagKey)
+	server.mux.HandleFunc("GET /api/v1/system/tag-keys/{id}/values", server.handleListTagValues)
+	server.mux.HandleFunc("POST /api/v1/system/tag-keys/{id}/values", server.handleCreateTagValue)
+	server.mux.HandleFunc("PUT /api/v1/system/tag-values/{id}", server.handleUpdateTagValue)
+	server.mux.HandleFunc("DELETE /api/v1/system/tag-values/{id}", server.handleDeleteTagValue)
 	server.mux.HandleFunc("GET /api/v1/development/scripts", server.handleListScripts)
 	server.mux.HandleFunc("POST /api/v1/development/scripts", server.handleCreateScript)
 	server.mux.HandleFunc("PUT /api/v1/development/scripts/{id}", server.handleUpdateScript)
@@ -152,6 +184,7 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/v1/system/operation-log-exports", server.handleOperationLogExports)
 	server.mux.HandleFunc("POST /api/v1/system/operation-log-exports", server.handleCreateOperationLogExport)
 	server.mux.HandleFunc("GET /api/v1/system/config-overview", server.handleSystemConfigOverview)
+	server.mux.HandleFunc("GET /api/v1/system/drift-status", server.handleDriftStatus)
 	server.mux.HandleFunc("GET /api/v1/system/config-params", server.handleSystemConfigParams)
 	server.mux.HandleFunc("POST /api/v1/system/config-params/{id}/status", server.handleUpdateSystemConfigParamStatus)
 	server.mux.HandleFunc("GET /api/v1/system/config-integrations", server.handleSystemConfigIntegrations)

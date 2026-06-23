@@ -3,13 +3,13 @@ import type {
   CreateQualityRuleData, CreateCheckBatchData, CreateReportData,
   CreateSensitiveScanTaskData, CreateAuditLogExportData,
   CreateBusinessDomainData, UpdateBusinessDomainData, RegisterAssetTablesData,
-  CreateMetadataDataSourceData,
+  CreateMetadataDataSourceData, CreateMetadataDataSourceResult, DriftIntegrationStatus, DriftInstanceInfo, DriftRegistration, DriftBindingInfo,
+  TagKey, TagValue, TagKeyWithValues,
   CreateMetricData, UpdateMetricData, CreateServiceApiData,
   CreateStandardDefinitionData, UpdateStandardDefinitionData, CreateStandardMappingData,
   CreateSyncTaskData, ProcessApprovalData,
   CreateUserData, UpdateUserData, CreateRoleData, UpdateRoleData,
   CreateOrgData, UpdateOrgData, CreateNotificationData, UpdateSystemConfigData,
-  CreateDictCategoryData, CreateDictItemData, UpdateDictItemData,
   CreateModelData, UpdateModelData,
   AiAssistantRequest, AiBehaviorEventData, AiConversation, AiConversationDetail,
   AiFeedbackData, AiPreference, AiContextPreview, AiTokenUsageOverview,
@@ -349,19 +349,64 @@ export const fetchMapData = () => fetchJson('/assets/map');
 
 // Metadata
 export const fetchMetadataDataSources = () => fetchJson('/metadata/data-sources');
-export const createMetadataDataSource = (data: CreateMetadataDataSourceData) => fetchJson('/metadata/data-sources', {
+export const createMetadataDataSource = (data: CreateMetadataDataSourceData): Promise<CreateMetadataDataSourceResult> => fetchJson('/metadata/data-sources', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(data)
 });
-export const syncMetadataDataSource = (id: string) => fetchJson(`/metadata/data-sources/${id}/sync`, {
+export const syncMetadataDataSource = (id: string): Promise<MetadataSyncRun> => fetchJson(`/metadata/data-sources/${id}/sync`, {
   method: 'POST'
 });
+export interface MetadataSyncRunSummary {
+  tablesDiscovered?: number;
+  tablesUpserted?: number;
+  columnsUpserted?: number;
+  tablesStale?: number;
+  driftInstanceId?: string;
+  driftConnectionId?: number;
+}
+export interface MetadataSyncRun {
+  id: string;
+  dataSourceId: string;
+  status: string;
+  startedAt: string;
+  finishedAt?: string;
+  message: string;
+  summary?: MetadataSyncRunSummary;
+}
+export const fetchDataSourceSyncRuns = (id: string): Promise<MetadataSyncRun[]> =>
+  fetchJson(`/metadata/data-sources/${id}/sync-runs`);
+export interface DataSourcePreviewResult {
+  dataSourceId: string;
+  table: string;
+  items: Record<string, unknown>[];
+  columns: Record<string, unknown>[];
+  rowCount: number;
+  truncated: boolean;
+  driftInstanceId?: string;
+}
+export const previewDataSourceTable = (id: string, table: string, limit = 50): Promise<DataSourcePreviewResult> =>
+  fetchJson(`/metadata/data-sources/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ table, limit }),
+  });
 export const updateMetadataDataSourceStatus = (id: string, status: string) => fetchJson(`/metadata/data-sources/${id}/status`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ status })
 });
+export interface DataSourceConnectionTestResult {
+  status: "success" | "failed";
+  latencyMs: number;
+  message: string;
+  checkedAt: string;
+  sample: Record<string, unknown>;
+}
+// 测试数据源连接。契约优先经 Drift 数据面代理测试（CONTRACT.md §5 step3）；
+// Drift 未配置时后端退回 DataGov 直连兜底。结果 sample.via 标识实际路径。
+export const testMetadataDataSource = (id: string): Promise<DataSourceConnectionTestResult> =>
+  fetchJson(`/metadata/data-sources/${id}/test`, { method: 'POST' });
 export const fetchMetadataQueryData = () => fetchJson('/metadata/query');
 export const fetchMetadataMaintainData = () => fetchJson('/metadata/maintain');
 
@@ -467,26 +512,6 @@ export const triggerStandardEvaluation = () => fetchJson('/standard/evaluations/
 });
 export const exportStandardEvalReport = () => fetchJson('/standard/evaluations/export', {
   method: 'POST'
-});
-export const fetchDictCategories = () => fetchJson('/standard/dictionaries/categories');
-export const createDictCategory = (data: CreateDictCategoryData) => fetchJson('/standard/dictionaries/categories', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(data)
-});
-export const fetchDictItems = (code: string) => fetchJson(`/standard/dictionaries/${code}/items`);
-export const createDictItem = (code: string, data: CreateDictItemData) => fetchJson(`/standard/dictionaries/${code}/items`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(data)
-});
-export const updateDictItem = (code: string, itemId: string, data: any) => fetchJson(`/standard/dictionaries/${code}/items/${itemId}`, {
-  method: 'PUT',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(data)
-});
-export const deleteDictItem = (code: string, itemId: string) => fetchJson(`/standard/dictionaries/${code}/items/${itemId}`, {
-  method: 'DELETE'
 });
 
 // Code Manage
@@ -726,6 +751,98 @@ export const createOperationLogExport = (data: any) => fetchJson('/system/operat
   body: JSON.stringify(data)
 });
 export const fetchSystemConfigOverview = () => fetchJson('/system/config-overview');
+// Drift 数据面集成状态（联邦实例级聚合）
+export const fetchDriftStatus = (): Promise<DriftIntegrationStatus> => fetchJson('/system/drift-status');
+// Drift 实例列表（创建数据源表单多选用，不再支持 env 过滤；实例选择与 env 无关）
+export const fetchDriftInstances = (): Promise<DriftInstanceInfo[]> =>
+  fetchJson('/metadata/drift-instances');
+
+// Drift 支持的数据源类型列表（从 Drift 实例动态读取，前端据此渲染类型选择列表）
+export interface SupportedDbTypeInfo {
+  type: string;        // 类型标识（DataGov 存储用），如 "MySQL"
+  dbType: string;      // Drift 注册用 db_type，如 "mysql"
+  displayName: string; // 前端展示名
+  category: string;    // 分类：关系型 / 大数据 / NoSQL / OLAP ...
+  defaultPort: number; // 默认端口
+  registrable?: boolean; // Drift 数据面当前是否实际可注册连接（true=已接入，false=待接入）
+}
+export const fetchSupportedDbTypes = (): Promise<SupportedDbTypeInfo[]> =>
+  fetchJson('/metadata/supported-db-types');
+
+// 数据源 ↔ Drift 实例绑定管理（详情抽屉「已绑定 Drift 实例」用）
+// 查询某数据源已绑定的 Drift 实例列表（含注册状态明细）
+export const fetchDataSourceDriftBindings = (datasourceId: string): Promise<DriftBindingInfo[]> =>
+  fetchJson(`/metadata/data-sources/${datasourceId}/drift-bindings`);
+// 补绑单个 Drift 实例（向该实例注册连接），返回 DriftRegistration 含单实例明细
+export const registerDriftBinding = (datasourceId: string, instanceId: string): Promise<DriftRegistration> =>
+  fetchJson(`/metadata/data-sources/${datasourceId}/drift-bindings/${instanceId}`, { method: 'POST' });
+// 解绑单个 Drift 实例（仅删本地绑定行，不调 Drift 删连接）
+export const unbindDriftBinding = (datasourceId: string, instanceId: string): Promise<{ datasourceId: string; instanceId: string }> =>
+  fetchJson(`/metadata/data-sources/${datasourceId}/drift-bindings/${instanceId}`, { method: 'DELETE' });
+
+// Drift 实例增删改（数据面集成页管理用）
+export interface DriftInstanceInput {
+  id?: string; // create 不传（后端自动生成 drift_<rand>）；edit 用路径参数，不用此字段
+  name: string;
+  endpoint: string;
+  token?: string;
+  tags?: Record<string, string>;
+  description?: string;
+}
+export const createDriftInstance = (data: DriftInstanceInput): Promise<DriftInstanceInfo> =>
+  fetchJson('/metadata/drift-instances', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+export const updateDriftInstance = (id: string, data: DriftInstanceInput): Promise<DriftInstanceInfo> =>
+  fetchJson(`/metadata/drift-instances/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+export const deleteDriftInstance = (id: string): Promise<{ id: string }> =>
+  fetchJson(`/metadata/drift-instances/${id}`, { method: 'DELETE' });
+
+// 自动纳管 Drift 实例（联邦握手自动获取 token）。
+// 用户选「自动握手」模式提交 endpoint + handshake_secret，后端调 Drift 握手端点
+// 拿 token 并入库，前端全程不见 token 明文。失败时后端返回可操作中文 message（成为 Error.message）。
+// 注：datagov_id 不在请求体里——它是本 DataGov 的全局身份（env DATAGOV_ID），由后端从 cfg 注入。
+// 注：id 不在请求体里——后端自动生成 drift_<rand>，前端全程不接触实例 ID。
+export interface ProvisionDriftInstanceInput {
+  name: string;
+  endpoint: string;
+  tags?: Record<string, string>;
+  handshake_secret: string;
+  description?: string;
+}
+export interface ProvisionDriftInstanceResult {
+  instance: DriftInstanceInfo;
+  handshake: string; // "ok"
+}
+export const provisionDriftInstance = (data: ProvisionDriftInstanceInput): Promise<ProvisionDriftInstanceResult> =>
+  fetchJson('/metadata/drift-instances/provision', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
+// Drift 标签词表（受控词表）：键 + 每键可选值
+export const fetchTagDictionary = (): Promise<TagKeyWithValues[]> => fetchJson('/system/tag-dictionary');
+export const fetchTagKeys = (): Promise<TagKey[]> => fetchJson('/system/tag-keys');
+export const createTagKey = (data: Partial<TagKey>): Promise<TagKey> =>
+  fetchJson('/system/tag-keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+export const updateTagKey = (id: string, data: Partial<TagKey>): Promise<TagKey> =>
+  fetchJson(`/system/tag-keys/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+export const deleteTagKey = (id: string): Promise<{ id: string }> =>
+  fetchJson(`/system/tag-keys/${id}`, { method: 'DELETE' });
+export const fetchTagValues = (keyId: string): Promise<TagValue[]> => fetchJson(`/system/tag-keys/${keyId}/values`);
+export const createTagValue = (keyId: string, data: Partial<TagValue>): Promise<TagValue> =>
+  fetchJson(`/system/tag-keys/${keyId}/values`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+export const updateTagValue = (id: string, data: Partial<TagValue>): Promise<TagValue> =>
+  fetchJson(`/system/tag-values/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+export const deleteTagValue = (id: string): Promise<{ id: string }> =>
+  fetchJson(`/system/tag-values/${id}`, { method: 'DELETE' });
 export const fetchSystemConfigParams = (params?: { keyword?: string; status?: string }) => {
   const search = new URLSearchParams();
   if (params?.keyword) search.set('keyword', params.keyword);

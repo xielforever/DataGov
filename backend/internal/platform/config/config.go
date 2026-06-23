@@ -21,6 +21,8 @@ type Config struct {
 	Auth        AuthConfig
 	Sample      SampleDataSourceConfig
 	AI          AIConfig
+	Vault       VaultConfig
+	Drift       DriftConfig
 }
 
 type HTTPConfig struct {
@@ -68,6 +70,27 @@ type AIConfig struct {
 	CacheKeyPrefix           string
 }
 
+// VaultConfig 配置 mini-vault (CipherVault) 集成。
+// Enabled=false 时，datasource 服务走遗留明文模式，不创建 vault client。
+type VaultConfig struct {
+	Enabled bool   // DATAGOV_VAULT_ENABLED, default false
+	Address string // DATAGOV_VAULT_ADDR, default "http://127.0.0.1:8200"
+	Token   string // DATAGOV_VAULT_TOKEN, 静态共享 token (X-Vault-Token)
+}
+
+// DriftConfig 配置 DataGov 向 Drift 数据面注册连接所需的信息。
+type DriftConfig struct {
+	Address        string   // DATAGOV_DRIFT_ADDR, 单节点地址（向后兼容）
+	Addresses      []string // DATAGOV_DRIFT_ADDRESSES, 多活节点地址（逗号分隔）；为空时回退 Address
+	Token          string   // DATAGOV_DRIFT_TOKEN, drift_<base64> bearer token
+	PublicEndpoint string   // DATAGOV_PUBLIC_ENDPOINT, 握手时告诉 Drift 本 DataGov 回址（Drift 反向调用控制面用）；空则回退 http://HTTP.Addr()
+	DatagovID      string   // DATAGOV_ID, 本 DataGov 在 Drift trusted_datagov 中的身份标识（如 datagov-cn1）；联邦握手必备，全局唯一
+	// LoadBalancingPolicy 联邦负载均衡策略名（DATAGOV_DRIFT_LB_POLICY）。
+	// 可选值：round_robin（默认）/ health_first / sequential。
+	// 未注册时由 registry 自动 fallback 到 sequential 并打 warn log。
+	LoadBalancingPolicy string
+}
+
 func Load() (Config, error) {
 	_ = loadDotEnv(".env.local")
 	_ = loadDotEnv(filepath.Join("backend", ".env.local"))
@@ -110,6 +133,19 @@ func Load() (Config, error) {
 			GlobalRateLimitPerMinute: envInt("DATAGOV_AI_GLOBAL_RATE_LIMIT_PER_MINUTE", 120),
 			CacheKeyPrefix:           envString("DATAGOV_AI_REDIS_KEY_PREFIX", envString("DATAGOV_REDIS_KEY_PREFIX", "datagov:dev:")+"ai:"),
 		},
+		Vault: VaultConfig{
+			Enabled: envBool("DATAGOV_VAULT_ENABLED", false),
+			Address: envString("DATAGOV_VAULT_ADDR", "http://127.0.0.1:8200"),
+			Token:   envString("DATAGOV_VAULT_TOKEN", ""),
+		},
+		Drift: DriftConfig{
+			Address:             envString("DATAGOV_DRIFT_ADDR", "http://127.0.0.1:8090"),
+			Addresses:           envStringSlice("DATAGOV_DRIFT_ADDRESSES"),
+			Token:               envString("DATAGOV_DRIFT_TOKEN", ""),
+			PublicEndpoint:      envString("DATAGOV_PUBLIC_ENDPOINT", ""),
+			DatagovID:           envString("DATAGOV_ID", ""),
+			LoadBalancingPolicy: envString("DATAGOV_DRIFT_LB_POLICY", "round_robin"),
+		},
 	}
 
 	if cfg.Postgres.DatabaseURL == "" {
@@ -120,6 +156,9 @@ func Load() (Config, error) {
 	}
 	if cfg.Environment == "production" && cfg.Auth.BootstrapAdminPassword == "" {
 		return cfg, errors.New("DATAGOV_BOOTSTRAP_ADMIN_PASSWORD is required in production")
+	}
+	if cfg.Vault.Enabled && cfg.Vault.Token == "" {
+		return cfg, errors.New("DATAGOV_VAULT_TOKEN is required when DATAGOV_VAULT_ENABLED=true")
 	}
 
 	return cfg, nil
@@ -184,6 +223,26 @@ func envBool(key string, fallback bool) bool {
 		return fallback
 	}
 	return value == "1" || value == "true" || value == "yes" || value == "on"
+}
+
+// envStringSlice 读取逗号分隔的字符串列表，自动去空白与空项。
+// 未设置或全空时返回 nil（调用方据此回退到单地址配置）。
+func envStringSlice(key string) []string {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return nil
+	}
+	parts := strings.Split(value, ",")
+	result := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }
 
 func parseLogLevel(value string) slog.Level {

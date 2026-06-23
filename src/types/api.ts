@@ -102,7 +102,114 @@ export interface CreateMetadataDataSourceData {
   username: string;
   password: string;
   env: string;
+  owner?: string;
+  department?: string;
   description?: string;
+  tags?: string[];
+  driftInstanceIds?: string[]; // 用户多选的 Drift 实例。选择独立于 env/tags，
+  // MySQL/PostgreSQL 创建时必须至少传一个用于数据面注册；其他类型不传。
+}
+
+// 单个 Drift 实例向其注册的结果明细（联邦：多实例分别注册）
+export interface DriftBindingResult {
+  instanceId: string;
+  registered: boolean;
+  message: string;
+}
+
+// 创建数据源返回的 Drift 注册状态（CONTRACT.md §5：创建不依赖 Drift，但反馈注册结果）
+export interface DriftRegistration {
+  registered: boolean;        // 至少一个实例注册成功
+  message: string;
+  bindings: DriftBindingResult[]; // 每个选中实例的注册明细
+}
+
+// 创建数据源聚合结果：数据源 + Drift 注册状态
+export interface CreateMetadataDataSourceResult {
+  dataSource: Record<string, unknown>;
+  driftRegistration: DriftRegistration;
+}
+
+// Drift 实例公共信息（创建表单选择 + 数据面集成管理用，不含 token）
+export interface DriftInstanceInfo {
+  id: string;
+  name: string;
+  endpoint: string;
+  tags: Record<string, string>;
+  status: string;
+  description: string;
+}
+
+// Drift 支持的数据源类型（从 Drift 实例动态读取，前端据此渲染类型选择列表）
+export interface SupportedDbTypeInfo {
+  type: string;        // 类型标识（DataGov 存储用），如 "MySQL"
+  dbType: string;      // Drift 注册用 db_type，如 "mysql"
+  displayName: string; // 前端展示名
+  category: string;    // 分类：关系型 / 大数据 / NoSQL / OLAP ...
+  defaultPort: number; // 默认端口
+  registrable?: boolean; // Drift 数据面当前是否实际可注册连接（true=已接入，false=待接入）
+  sources?: string[];  // 合并自哪些 Drift 实例（联邦多实例 fan-out，可选）
+}
+
+// 数据源 ↔ Drift 实例绑定的展示视图（详情抽屉「已绑定 Drift 实例」用）。
+// 含实例展示名 + 注册状态，前端据此渲染并可解绑/补绑。
+export interface DriftBindingInfo {
+  instanceId: string;
+  instanceName: string;
+  endpoint: string;
+  tags: Record<string, string>;
+  connName: string;
+  registerStatus: 'registered' | 'failed' | 'pending';
+  registerMessage: string;
+  registeredAt: string;
+  updatedAt: string;
+}
+
+// Drift 数据面集成状态（系统管理 → 数据面集成页）。
+// 联邦多实例：Instances 为每个 Drift 实例的探活结果；OverallStatus 为聚合判定。
+export interface DriftIntegrationStatus {
+  configured: boolean;       // driftClient 是否已配置
+  reachable: boolean;        // 至少一个实例可达
+  overallStatus: string;     // all_up / some_down / all_down / no_instances / not_configured
+  instances: DriftInstanceStatus[]; // 每个 Drift 实例的探活结果
+  registeredCount: number;   // 所有实例 governed 连接数之和
+  checkedAt: string;         // 最近检查时间（UTC RFC3339）
+  message: string;           // 不可达/未配置/部分降级时的说明
+}
+
+// 单个 Drift 实例的状态。
+export interface DriftInstanceStatus {
+  instanceId: string;
+  endpoint: string;
+  tags: Record<string, string>;
+  reachable: boolean;
+  status: string;   // ok/UP/...；不可达时为 "unreachable"
+  version: string;
+  error: string;    // 不可达时的错误说明
+}
+
+// ---- Drift 标签词表（受控词表）----
+
+// 标签键（如 env / region / cloud）。
+export interface TagKey {
+  id: string;          // 键名本身，如 env
+  name: string;        // 展示名：环境 / 地域
+  description: string;
+  sortOrder: number;
+}
+
+// 某键下的一个可选值（如 env 键下 dev）。
+export interface TagValue {
+  id: string;          // 形如 env:dev
+  keyId: string;
+  value: string;       // dev
+  label: string;       // 展示标签：开发 / 生产
+  sortOrder: number;
+}
+
+// 聚合视图：一个键及其全部可选值。供标签输入器一次加载。
+export interface TagKeyWithValues extends TagKey {
+  values: TagValue[];
 }
 
 export interface CreateMetricData {
@@ -236,28 +343,6 @@ export interface CreateNotificationData {
 export interface UpdateSystemConfigData {
   value: string;
   description?: string;
-}
-
-export interface CreateDictCategoryData {
-  name: string;
-  code: string;
-  parentId?: string;
-  description?: string;
-}
-
-export interface CreateDictItemData {
-  itemValue: string;
-  itemLabel: string;
-  sortOrder?: number;
-  status?: string;
-  remark?: string;
-}
-
-export interface UpdateDictItemData {
-  itemLabel?: string;
-  sortOrder?: number;
-  status?: string;
-  remark?: string;
 }
 
 export type AiCapabilityType =

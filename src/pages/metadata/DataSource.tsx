@@ -1,23 +1,15 @@
-﻿import { useState, useEffect, useMemo } from "react";
-import type { LucideIcon } from "lucide-react";
-import { Activity, BarChart3, CircleDot, Database, Gauge, HardDrive, MessageSquare, Search, Server, Table2, Zap } from "lucide-react";
+﻿import { useState, useEffect, useMemo, useCallback } from "react";
+import { Activity, Database, Gauge, Table2 } from "lucide-react";
 import toast from "react-hot-toast";
-import { fetchMetadataDataSources } from '../../services/api';
+import { fetchMetadataDataSources, testMetadataDataSource, syncMetadataDataSource, fetchDataSourceSyncRuns, previewDataSourceTable, fetchDataSourceDriftBindings, registerDriftBinding, unbindDriftBinding, fetchDriftInstances, fetchSupportedDbTypes } from '../../services/api';
+import type { MetadataSyncRun, DataSourcePreviewResult, SupportedDbTypeInfo, DataSourceConnectionTestResult } from '../../services/api';
 import Breadcrumb from '../../components/common/Breadcrumb';
 import ErrorFallback from '../../components/common/ErrorFallback';
 import { CardSkeleton } from '../../components/common/Skeleton';
-
-type DataSourceType =
-  | "MySQL"
-  | "PostgreSQL"
-  | "Hive"
-  | "Kafka"
-  | "ClickHouse"
-  | "MongoDB"
-  | "Oracle"
-  | "Redis"
-  | "Elasticsearch"
-  | "Doris";
+import { TYPE_ICONS } from './datasource-config';
+import type { DataSourceType } from './datasource-config';
+import type { DriftBindingInfo, DriftInstanceInfo } from '../../types/api';
+import CreateDataSourceModal from './CreateDataSourceModal';
 
 type ConnectionStatus = "online" | "offline" | "warning" | "syncing";
 
@@ -33,7 +25,7 @@ interface DataSource {
   version: string;
   owner: string;
   department: string;
-  env: "生产" | "预发" | "测试" | "开";
+  env: "生产" | "预发" | "测试" | "开发";
   tableCount: number;
   storageGB: number;
   qps: number;
@@ -45,19 +37,6 @@ interface DataSource {
 }
 
 // 数据已全部迁移至 src/mock/data.ts mockAllDataSources，通过 fetchMetadataDataSources() 加载
-
-const TYPE_ICONS: Record<DataSourceType, { Icon: LucideIcon; color: string; bg: string }> = {
-  MySQL: { Icon: Database, color: "from-blue-400 to-cyan-500", bg: "from-blue-500/20 to-cyan-500/10" },
-  PostgreSQL: { Icon: Server, color: "from-indigo-400 to-blue-500", bg: "from-indigo-500/20 to-blue-500/10" },
-  Hive: { Icon: HardDrive, color: "from-amber-400 to-yellow-500", bg: "from-amber-500/20 to-yellow-500/10" },
-  Kafka: { Icon: MessageSquare, color: "from-slate-400 to-slate-600", bg: "from-slate-500/20 to-slate-600/10" },
-  ClickHouse: { Icon: BarChart3, color: "from-yellow-400 to-orange-500", bg: "from-yellow-500/20 to-orange-500/10" },
-  MongoDB: { Icon: CircleDot, color: "from-green-400 to-emerald-500", bg: "from-green-500/20 to-emerald-500/10" },
-  Oracle: { Icon: Database, color: "from-red-400 to-rose-500", bg: "from-red-500/20 to-rose-500/10" },
-  Redis: { Icon: Zap, color: "from-red-500 to-pink-600", bg: "from-red-500/20 to-pink-600/10" },
-  Elasticsearch: { Icon: Search, color: "from-teal-400 to-cyan-500", bg: "from-teal-500/20 to-cyan-500/10" },
-  Doris: { Icon: Activity, color: "from-purple-400 to-fuchsia-500", bg: "from-purple-500/20 to-fuchsia-500/10" },
-};
 
 const CATEGORIES = ["全部", "关系型", "大数据", "消息队列", "NoSQL", "搜索引擎", "OLAP"] as const;
 const STATUS_FILTERS = [
@@ -85,13 +64,34 @@ export default function DataSource() {
   const [selectedSource, setSelectedSource] = useState<DataSource | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<DataSourceConnectionTestResult | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [syncRuns, setSyncRuns] = useState<MetadataSyncRun[]>([]);
+  const [syncRunsLoading, setSyncRunsLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewTable, setPreviewTable] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewResult, setPreviewResult] = useState<DataSourcePreviewResult | null>(null);
+
+  // 详情抽屉「已绑定 Drift 实例」——绑定列表 + 补绑候选实例 + 操作中态
+  const [driftBindings, setDriftBindings] = useState<DriftBindingInfo[]>([]);
+  const [driftCandidates, setDriftCandidates] = useState<DriftInstanceInfo[]>([]);
+  const [bindingsLoading, setBindingsLoading] = useState(false);
+  const [bindingOpId, setBindingOpId] = useState<string | null>(null); // 操作中的 instanceId（补绑/解绑）
+  const [showBindPanel, setShowBindPanel] = useState(false); // 补绑选择面板展开态
 
   // ---- Mock API 数据加载 ----
   const [allSources, setAllSources] = useState<DataSource[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState(false);
 
+  // Drift 支持的数据源类型（动态获取，用于 category 映射和 Drift 绑定面板判断）
+  const [supportedTypes, setSupportedTypes] = useState<SupportedDbTypeInfo[]>([]);
   useEffect(() => {
+    fetchSupportedDbTypes().then(setSupportedTypes).catch(() => setSupportedTypes([]));
+  }, []);
+
+  const loadData = useCallback(() => {
     setLoadingData(true);
     fetchMetadataDataSources().then((data) => {
       // API 返回的数据结构映射到组件所需 DataSource 类型
@@ -101,6 +101,9 @@ export default function DataSource() {
         type: d.type as DataSourceType,
         category: (() => {
           const t = d.type as string;
+          // 优先从 Drift 支持类型列表取 category，降级用静态映射
+          const fromDrift = supportedTypes.find((st) => st.type === t)?.category;
+          if (fromDrift) return fromDrift;
           if (['MySQL','PostgreSQL','Oracle'].includes(t)) return '关系型';
           if (['Hive'].includes(t)) return '大数据';
           if (['Kafka'].includes(t)) return '消息队列';
@@ -126,9 +129,76 @@ export default function DataSource() {
         tags: d.tags as string[],
       }));
       setAllSources(mapped);
+      setError(false);
+      setLoadingData(false);
+    }).catch(() => {
+      setError(true);
       setLoadingData(false);
     });
+  }, [supportedTypes]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // 加载数据源已绑定的 Drift 实例 + 可补绑的候选实例（未绑定的）。
+  // 候选为全部 Drift 实例中尚未绑定的（不按 env 过滤——Drift 实例选择独立于数据源的
+  // env/tags，是纯用户可选行为）；Drift 不支持的类型不加载（后端会拒绝补绑）。
+  // 注意：此 useCallback 必须声明在下方引用它的 useEffect 之前，否则 const 处于
+  // 暂时性死区（TDZ）会触发 "Cannot access 'loadDriftBindings' before initialization"。
+  const loadDriftBindings = useCallback((ds: DataSource) => {
+    setBindingsLoading(true);
+    setShowBindPanel(false);
+    Promise.all([
+      fetchDataSourceDriftBindings(ds.id),
+      fetchDriftInstances(),
+    ]).then(([bindings, instances]) => {
+      setDriftBindings(bindings as DriftBindingInfo[]);
+      // 候选 = 全部实例中尚未绑定的
+      const boundIds = new Set((bindings as DriftBindingInfo[]).map((b) => b.instanceId));
+      setDriftCandidates((instances as DriftInstanceInfo[]).filter((i) => !boundIds.has(i.id)));
+    }).catch(() => {
+      setDriftBindings([]);
+      setDriftCandidates([]);
+    }).finally(() => setBindingsLoading(false));
   }, []);
+
+  const loadSyncRuns = useCallback(async (dsId: string) => {
+    setSyncRunsLoading(true);
+    try {
+      const runs = await fetchDataSourceSyncRuns(dsId);
+      setSyncRuns(Array.isArray(runs) ? runs : []);
+    } catch {
+      setSyncRuns([]);
+    } finally {
+      setSyncRunsLoading(false);
+    }
+  }, []);
+
+  // 打开/切换详情抽屉时加载该数据源的 Drift 绑定（仅 Drift 实际可注册的类型）
+  useEffect(() => {
+    if (selectedSource && supportedTypes.some((t) => t.type === selectedSource.type && t.registrable !== false)) {
+      loadDriftBindings(selectedSource);
+    } else {
+      setDriftBindings([]);
+      setDriftCandidates([]);
+      setShowBindPanel(false);
+    }
+  }, [selectedSource, loadDriftBindings, supportedTypes]);
+
+  useEffect(() => {
+    if (!selectedSource) {
+      setSyncRuns([]);
+      setPreviewOpen(false);
+      setPreviewTable("");
+      setPreviewResult(null);
+      return;
+    }
+    void loadSyncRuns(selectedSource.id);
+    setPreviewOpen(false);
+    setPreviewTable("");
+    setPreviewResult(null);
+  }, [selectedSource, loadSyncRuns]);
 
   // 筛选数据源
   const filteredSources = useMemo(() => allSources.filter((ds) => {
@@ -158,9 +228,98 @@ export default function DataSource() {
     online: allSources.filter((d) => d.type === type && d.status === "online").length,
   })).filter((t) => t.count > 0), [allSources]);
 
-  const handleTest = (id: string) => {
+  const handleTest = async (id: string) => {
     setTestingId(id);
-    setTimeout(() => setTestingId(null), 1500);
+    setTestResult(null);
+    try {
+      const result = await testMetadataDataSource(id);
+      setTestResult(result);
+      if (result.status === "success") {
+        toast.success(result.message || "连接成功");
+      } else {
+        toast.error(result.message || "连接失败");
+      }
+      loadData();
+    } catch {
+      setTestResult(null);
+      toast.error("测试连接失败，请稍后重试");
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  const handleSync = async (ds: DataSource) => {
+    setSyncingId(ds.id);
+    try {
+      const run = await syncMetadataDataSource(ds.id);
+      if (run.status === 'succeeded') {
+        toast.success(run.message || '元数据同步完成');
+      } else if (run.status === 'skipped') {
+        toast(run.message || '已跳过同步', { icon: 'ℹ️' });
+      } else if (run.status === 'failed') {
+        toast.error(run.message || '同步失败');
+      } else {
+        toast.success(run.message || '同步任务已提交');
+      }
+      loadData();
+      if (selectedSource?.id === ds.id) {
+        void loadSyncRuns(ds.id);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '同步失败');
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const handlePreview = async (ds: DataSource) => {
+    const table = previewTable.trim();
+    if (!table) {
+      toast.error('请输入要预览的表名（如 public.orders）');
+      return;
+    }
+    setPreviewLoading(true);
+    try {
+      const result = await previewDataSourceTable(ds.id, table, 50);
+      setPreviewResult(result);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '数据预览失败');
+      setPreviewResult(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  // 补绑单个 Drift 实例
+  const handleRegisterBinding = async (ds: DataSource, instanceId: string) => {
+    setBindingOpId(instanceId);
+    try {
+      const reg = await registerDriftBinding(ds.id, instanceId);
+      if (reg.registered) {
+        toast.success(reg.message || "补绑成功");
+      } else {
+        toast(reg.message || "补绑未成功", { icon: "⚠️" });
+      }
+      loadDriftBindings(ds);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "补绑失败");
+    } finally {
+      setBindingOpId(null);
+    }
+  };
+
+  // 解绑单个 Drift 实例
+  const handleUnbind = async (ds: DataSource, instanceId: string, instanceName: string) => {
+    setBindingOpId(instanceId);
+    try {
+      await unbindDriftBinding(ds.id, instanceId);
+      toast.success(`已解绑 ${instanceName}`);
+      loadDriftBindings(ds);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "解绑失败");
+    } finally {
+      setBindingOpId(null);
+    }
   };
 
   if (error) {
@@ -456,7 +615,7 @@ export default function DataSource() {
                 {/* 悬浮操作 */}
                 <div className="relative mt-3 flex items-center gap-2 border-t border-slate-800 pt-3 opacity-0 transition group-hover:opacity-100">
                   <button
-                    onClick={(e) => { e.stopPropagation(); handleTest(ds.id); }}
+                    onClick={(e) => { e.stopPropagation(); void handleTest(ds.id); }}
                     className="flex-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 py-1.5 text-xs text-cyan-300 hover:bg-cyan-500/20"
                   >
                     {testingId === ds.id ? (
@@ -466,8 +625,8 @@ export default function DataSource() {
                       </span>
                     ) : "测试连接"}
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); toast.success("元数据同步任务已提交"); }} className="rounded-md border border-slate-700 bg-slate-800/50 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
-                    同步
+                  <button onClick={(e) => { e.stopPropagation(); void handleSync(ds); }} className="rounded-md border border-slate-700 bg-slate-800/50 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50" disabled={syncingId === ds.id}>
+                    {syncingId === ds.id ? "同步中" : "同步"}
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); toast("更多操作将在后续接入"); }} className="rounded-md border border-slate-700 bg-slate-800/50 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
                     更多
@@ -545,8 +704,10 @@ export default function DataSource() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1 opacity-60 transition group-hover:opacity-100">
-                        <button onClick={(e) => { e.stopPropagation(); handleTest(ds.id); }} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20">测试</button>
-                        <button onClick={(e) => e.stopPropagation()} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800">同步</button>
+                        <button onClick={(e) => { e.stopPropagation(); void handleTest(ds.id); }} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20">测试</button>
+                        <button onClick={(e) => { e.stopPropagation(); void handleSync(ds); }} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50" disabled={syncingId === ds.id}>
+                          {syncingId === ds.id ? "同步中" : "同步"}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -589,12 +750,26 @@ export default function DataSource() {
                 </button>
               </div>
               <div className="flex gap-2 border-t border-slate-800 px-5 py-3">
-                <button onClick={() => toast("数据浏览能力将在目录详情中接入")} className="flex-1 rounded-md bg-gradient-to-r from-cyan-500 to-blue-500 py-2 text-xs font-medium text-white">浏览数据</button>
-                <button onClick={() => handleTest(selectedSource.id)} className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-300 hover:bg-cyan-500/20">
+                <button
+                  onClick={() => setPreviewOpen((v) => !v)}
+                  className={`flex-1 rounded-md py-2 text-xs font-medium transition ${
+                    previewOpen
+                      ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/40"
+                      : "bg-gradient-to-r from-cyan-500 to-blue-500 text-white"
+                  }`}
+                >
+                  {previewOpen ? "收起预览" : "数据预览"}
+                </button>
+                <button onClick={() => void handleTest(selectedSource.id)} className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-300 hover:bg-cyan-500/20">
                   {testingId === selectedSource.id ? "测试中..." : "测试连接"}
                 </button>
-                <button onClick={() => toast.success("元数据同步任务已提交")} className="rounded-md border border-slate-700 bg-slate-800/50 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800">立即同步</button>
-                <button onClick={() => toast("更多操作将在后续接入")} className="rounded-md border border-slate-700 bg-slate-800/50 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">更多</button>
+                <button
+                  onClick={() => void handleSync(selectedSource)}
+                  disabled={syncingId === selectedSource.id}
+                  className="rounded-md border border-slate-700 bg-slate-800/50 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {syncingId === selectedSource.id ? "同步中..." : "立即同步"}
+                </button>
               </div>
             </div>
 
@@ -687,7 +862,140 @@ export default function DataSource() {
                 </div>
               </div>
 
-              {/* 性能监控 */}
+              {/* 已绑定 Drift 实例（Drift 实际可注册的类型）——展示绑定列表 + 解绑 + 补绑 */}
+              {selectedSource && supportedTypes.some((t) => t.type === selectedSource.type && t.registrable !== false) && (
+                <div>
+                  <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <span className="h-3 w-1 rounded-full bg-cyan-500"></span>已绑定 Drift 实例
+                    <span className="text-slate-500">（数据面代理测试/同步走这些实例，可解绑或补绑）</span>
+                  </h4>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
+                    {bindingsLoading ? (
+                      <div className="text-xs text-slate-500">加载绑定中...</div>
+                    ) : driftBindings.length === 0 ? (
+                      <div className="text-xs text-slate-500">
+                        暂未绑定任何 Drift 实例。「测试连接」将走直连兜底或不可用，建议补绑。
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {driftBindings.map((b) => (
+                          <div key={b.instanceId} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950/50 px-3 py-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 text-sm text-white">
+                                <span className="truncate">{b.instanceName || b.instanceId}</span>
+                                {b.tags?.env && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">[{b.tags.env}]</span>}
+                              </div>
+                              <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{b.endpoint}</div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`rounded px-2 py-0.5 text-[10px] ${
+                                b.registerStatus === "registered"
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : b.registerStatus === "failed"
+                                    ? "bg-red-500/20 text-red-300"
+                                    : "bg-amber-500/20 text-amber-300"
+                              }`}>
+                                {b.registerStatus === "registered" ? "已注册" : b.registerStatus === "failed" ? "注册失败" : "注册中"}
+                              </span>
+                              {b.registerStatus === "failed" && (
+                                <button
+                                  onClick={() => void handleRegisterBinding(selectedSource, b.instanceId)}
+                                  disabled={bindingOpId === b.instanceId}
+                                  className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-40"
+                                >
+                                  {bindingOpId === b.instanceId ? "重试中" : "重试注册"}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => void handleUnbind(selectedSource, b.instanceId, b.instanceName || b.instanceId)}
+                                disabled={bindingOpId === b.instanceId}
+                                className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-xs text-red-300 hover:bg-red-500/20 disabled:opacity-40"
+                              >
+                                {bindingOpId === b.instanceId ? "处理中" : "解绑"}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* 补绑面板：展开后列出该 env 下未绑定的候选实例 */}
+                    <div className="mt-3 border-t border-slate-800 pt-3">
+                      {!showBindPanel ? (
+                        <button
+                          onClick={() => setShowBindPanel(true)}
+                          className="w-full rounded border border-cyan-500/30 bg-cyan-500/10 py-1.5 text-xs text-cyan-300 hover:bg-cyan-500/20"
+                        >
+                          + 补绑 Drift 实例
+                        </button>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="text-xs text-slate-400">选择要补绑的 Drift 实例（与数据源环境无关，自由选择）</div>
+                          {driftCandidates.length === 0 ? (
+                            <div className="text-xs text-slate-500">无更多可补绑的 Drift 实例。</div>
+                          ) : (
+                            driftCandidates.map((inst) => (
+                              <div key={inst.id} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950/50 px-3 py-2">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 text-sm text-white">
+                                    <span className="truncate">{inst.name}</span>
+                                    {inst.tags?.env && <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">[{inst.tags.env}]</span>}
+                                  </div>
+                                  <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{inst.endpoint}</div>
+                                </div>
+                                <button
+                                  onClick={() => void handleRegisterBinding(selectedSource, inst.id)}
+                                  disabled={bindingOpId === inst.id}
+                                  className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-40"
+                                >
+                                  {bindingOpId === inst.id ? "补绑中" : "补绑"}
+                                </button>
+                              </div>
+                            ))
+                          )}
+                          <button onClick={() => setShowBindPanel(false)} className="text-xs text-slate-500 hover:text-slate-300">收起</button>
+                        </div>
+                      )}
+                    </div>
+	                </div>
+	              </div>
+	            )}
+
+	              {/* 测试结果（联邦负载均衡：展示命中实例 + 策略） */}
+	              {testResult && selectedSource && (
+	                <div>
+	                  <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
+	                    <span className="h-3 w-1 rounded-full bg-cyan-500"></span>最近一次测试结果
+	                  </h4>
+	                  <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+	                    <div className="flex flex-wrap items-center gap-3">
+	                      <span className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+	                        testResult.status === 'success'
+	                          ? 'bg-emerald-500/20 text-emerald-300'
+	                          : 'bg-red-500/20 text-red-300'
+	                      }`}>
+	                        {testResult.status === 'success' ? '成功' : '失败'}
+	                      </span>
+	                      {testResult.sample?.instanceId && (
+	                        <span className="text-xs text-slate-300">
+	                          命中实例：<code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">{String(testResult.sample.instanceId)}</code>
+	                        </span>
+	                      )}
+	                      {testResult.sample?.lbPolicy && (
+	                        <span className="text-xs text-slate-300">
+	                          策略：<code className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">{String(testResult.sample.lbPolicy)}</code>
+	                        </span>
+	                      )}
+	                      <span className="text-xs text-slate-500">{testResult.latencyMs} ms</span>
+	                    </div>
+	                    {testResult.message && (
+	                      <div className="mt-1.5 text-xs text-slate-400">{testResult.message}</div>
+	                    )}
+	                  </div>
+	                </div>
+	              )}
+
+	              {/* 性能监控 */}
               <div>
                 <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
                   <span className="h-3 w-1 rounded-full bg-purple-500"></span>性能监控
@@ -724,10 +1032,133 @@ export default function DataSource() {
                 </div>
               </div>
 
-              {/* 同步任务 */}
+              {/* 数据预览（Drift 采样） */}
+              {previewOpen && (
+                <div>
+                  <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <span className="h-3 w-1 rounded-full bg-cyan-500"></span>数据预览
+                    <span className="text-slate-500">（经 Drift 数据面采样，表名如 public.orders）</span>
+                  </h4>
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
+                    <div className="flex gap-2">
+                      <input
+                        value={previewTable}
+                        onChange={(e) => setPreviewTable(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") void handlePreview(selectedSource); }}
+                        placeholder="schema.table 或 table"
+                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none"
+                      />
+                      <button
+                        onClick={() => void handlePreview(selectedSource)}
+                        disabled={previewLoading}
+                        className="shrink-0 rounded border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+                      >
+                        {previewLoading ? "加载中..." : "预览"}
+                      </button>
+                    </div>
+                    {previewResult && (
+                      <div className="mt-3">
+                        <div className="mb-2 flex items-center justify-between text-[10px] text-slate-500">
+                          <span>{previewResult.table} · {previewResult.rowCount} 行{previewResult.truncated ? "（已截断）" : ""}</span>
+                          {previewResult.driftInstanceId && <span className="font-mono">Drift: {previewResult.driftInstanceId}</span>}
+                        </div>
+                        {previewResult.items.length === 0 ? (
+                          <div className="rounded border border-slate-800 bg-slate-950/50 px-3 py-6 text-center text-xs text-slate-500">无数据</div>
+                        ) : (
+                          <div className="max-h-64 overflow-auto rounded border border-slate-800">
+                            <table className="w-full text-left text-[10px]">
+                              <thead className="sticky top-0 bg-slate-900 text-slate-400">
+                                <tr>
+                                  {Object.keys(previewResult.items[0]).map((col) => (
+                                    <th key={col} className="whitespace-nowrap border-b border-slate-800 px-2 py-1.5 font-medium">{col}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {previewResult.items.map((row, i) => (
+                                  <tr key={i} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                                    {Object.keys(previewResult.items[0]).map((col) => (
+                                      <td key={col} className="max-w-[160px] truncate whitespace-nowrap px-2 py-1.5 text-slate-300" title={String(row[col] ?? "")}>
+                                        {row[col] == null ? <span className="text-slate-600">null</span> : String(row[col])}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 同步历史 */}
               <div>
                 <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
-                  <span className="h-3 w-1 rounded-full bg-emerald-500"></span>元数据采集任务'                </h4>
+                  <span className="h-3 w-1 rounded-full bg-emerald-500"></span>同步历史
+                  <button
+                    onClick={() => void loadSyncRuns(selectedSource.id)}
+                    className="ml-auto text-[10px] text-cyan-400 hover:text-cyan-300"
+                  >
+                    刷新
+                  </button>
+                </h4>
+                <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
+                  {syncRunsLoading ? (
+                    <div className="text-xs text-slate-500">加载同步记录...</div>
+                  ) : syncRuns.length === 0 ? (
+                    <div className="text-xs text-slate-500">暂无同步记录，点击「立即同步」从 Drift 目录拉取表结构。</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {syncRuns.map((run) => {
+                        const statusStyle = run.status === "succeeded"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : run.status === "failed"
+                            ? "bg-red-500/20 text-red-300"
+                            : run.status === "skipped"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-cyan-500/20 text-cyan-300";
+                        const statusLabel = run.status === "succeeded" ? "成功"
+                          : run.status === "failed" ? "失败"
+                          : run.status === "skipped" ? "跳过"
+                          : run.status === "running" ? "运行中" : run.status;
+                        return (
+                          <div key={run.id} className="rounded border border-slate-800 bg-slate-950/50 p-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs text-slate-300">{run.message || "元数据同步"}</div>
+                                <div className="mt-1 text-[10px] text-slate-500">
+                                  {run.startedAt}{run.finishedAt ? ` → ${run.finishedAt}` : ""}
+                                </div>
+                                {run.summary && (
+                                  <div className="mt-1.5 flex flex-wrap gap-2 text-[10px] text-slate-400">
+                                    {run.summary.tablesDiscovered != null && <span>发现 {run.summary.tablesDiscovered} 表</span>}
+                                    {run.summary.tablesUpserted != null && <span>写入 {run.summary.tablesUpserted} 表</span>}
+                                    {run.summary.columnsUpserted != null && <span>{run.summary.columnsUpserted} 列</span>}
+                                    {run.summary.tablesStale != null && run.summary.tablesStale > 0 && (
+                                      <span className="text-amber-400">过期 {run.summary.tablesStale} 表</span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              <span className={`shrink-0 rounded px-2 py-0.5 text-[10px] ${statusStyle}`}>{statusLabel}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 定时采集（占位） */}
+              <div>
+                <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                  <span className="h-3 w-1 rounded-full bg-emerald-500"></span>元数据采集任务
+                  <span className="text-slate-600">（定时调度 Sprint 2）</span>
+                </h4>
                 <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
                   <div className="space-y-3">
                     {[
@@ -774,56 +1205,12 @@ export default function DataSource() {
         </>
       )}
 
-      {/* 新建数据源弹'*/}
-      {showAddModal && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setShowAddModal(false)} />
-          <div className="fixed left-1/2 top-1/2 z-50 w-[720px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-              <h3 className="text-lg font-semibold text-white">新建数据源</h3>
-              <button onClick={() => setShowAddModal(false)} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div className="p-6">
-              <div className="mb-4 text-sm text-slate-400">选择要接入的数据源类型</div>
-              <div className="grid grid-cols-5 gap-3">
-                {(Object.keys(TYPE_ICONS) as DataSourceType[]).map((type) => {
-                  const config = TYPE_ICONS[type];
-                  const TypeIcon = config.Icon;
-                  return (
-                    <button
-                      key={type}
-                      className={`group flex flex-col items-center rounded-xl border border-slate-800 bg-gradient-to-br ${config.bg} p-4 transition hover:border-cyan-500/50 hover:scale-105`}
-                    >
-                      <TypeIcon className="h-7 w-7 text-slate-100" />
-                      <div className="mt-2 text-sm font-medium text-white">{type}</div>
-                      <div className="mt-1 text-[10px] text-slate-500">点击接入</div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-6 rounded-lg border border-slate-800 bg-slate-900/40 p-4">
-                <div className="flex items-start gap-2">
-                  <svg className="mt-0.5 h-4 w-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                  <div className="text-xs text-slate-400">
-                    <div className="text-slate-300">接入说明</div>
-                    <div className="mt-1">数据源接入后，平台会自动开启元数据采集、血缘解析、质量评估、敏感数据识别等任务</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 border-t border-slate-800 px-6 py-4">
-              <button onClick={() => setShowAddModal(false)} className="rounded-lg border border-slate-700 bg-slate-800/50 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
-                取消
-              </button>
-              <button className="rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 px-4 py-2 text-sm font-medium text-white">
-                继续配置
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      {/* 新建数据源弹窗（独立组件：类型选择 → 连接配置，含字段校验与 Drift 注册反馈） */}
+      <CreateDataSourceModal
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        onCreated={loadData}
+      />
     </div>
   );
 }
