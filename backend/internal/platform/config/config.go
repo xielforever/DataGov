@@ -89,6 +89,9 @@ type DriftConfig struct {
 	// 可选值：round_robin（默认）/ health_first / sequential。
 	// 未注册时由 registry 自动 fallback 到 sequential 并打 warn log。
 	LoadBalancingPolicy string
+	// DriftOnlyTest 连接测试仅走 Drift 代理，禁用直连兜底（DATAGOV_DRIFT_ONLY_CONNECTION_TEST）。
+	// 默认 true：Drift 不可达或无绑定实例时返回失败而非退回到 DataGov 直连测试。
+	DriftOnlyTest bool
 }
 
 func Load() (Config, error) {
@@ -145,6 +148,7 @@ func Load() (Config, error) {
 			PublicEndpoint:      envString("DATAGOV_PUBLIC_ENDPOINT", ""),
 			DatagovID:           envString("DATAGOV_ID", ""),
 			LoadBalancingPolicy: envString("DATAGOV_DRIFT_LB_POLICY", "round_robin"),
+			DriftOnlyTest:       envBool("DATAGOV_DRIFT_ONLY_CONNECTION_TEST", true),
 		},
 	}
 

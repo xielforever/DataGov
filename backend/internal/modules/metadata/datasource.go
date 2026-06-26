@@ -36,6 +36,7 @@ type Service struct {
 	vaultClient *vault.Client  // nil when DATAGOV_VAULT_ENABLED=false
 	driftClient *drift.Client  // nil when DATAGOV_DRIFT_ADDR/TOKEN not configured
 	balancer    balancer.Policy // 联邦负载均衡策略；可为 nil（fallback to sequential）
+	driftOnlyTest bool          // true 时连接测试仅走 Drift，禁用 PostgreSQL 直连兜底
 }
 
 type DataSource struct {
@@ -228,11 +229,11 @@ type dataSourceCredential struct {
 	Password string
 }
 
-func NewService(db *pgxpool.Pool, cfg config.SampleDataSourceConfig, logger *slog.Logger, vaultClient *vault.Client, driftClient *drift.Client, balancer balancer.Policy) *Service {
+func NewService(db *pgxpool.Pool, cfg config.SampleDataSourceConfig, logger *slog.Logger, vaultClient *vault.Client, driftClient *drift.Client, balancer balancer.Policy, driftOnlyTest bool) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{db: db, cfg: cfg, logger: logger, vaultClient: vaultClient, driftClient: driftClient, balancer: balancer}
+	return &Service{db: db, cfg: cfg, logger: logger, vaultClient: vaultClient, driftClient: driftClient, balancer: balancer, driftOnlyTest: driftOnlyTest}
 }
 
 func (service *Service) Bootstrap(ctx context.Context) error {
@@ -1085,6 +1086,23 @@ func (service *Service) TestConnection(ctx context.Context, id string) (Connecti
 		}
 	}
 
+	// DATAGOV_DRIFT_ONLY_CONNECTION_TEST=true（默认）：Drift 不可达或无绑定实例时直接返回失败，
+	// 不退回 DataGov 直连兜底（生产安全策略）。
+	if service.driftOnlyTest {
+		result := ConnectionTestResult{
+			Status:    "failed",
+			LatencyMs: time.Since(startedAt).Milliseconds(),
+			Message:   "连接测试仅支持 Drift 代理路径",
+			CheckedAt: checkedAt.Format(time.RFC3339),
+			Sample:    map[string]any{},
+		}
+		if service.driftClient == nil {
+			result.Message = "Drift 客户端未配置，无法测试连接"
+		}
+		service.persistConnectionTest(ctx, id, result, startedAt, checkedAt)
+		return result, nil
+	}
+
 	// 无 Drift 绑定或无绑定实例时的临时直连兜底（仅 PostgreSQL，其余类型不支持）。
 	credential, err := service.getCredential(ctx, id)
 	if err != nil {
@@ -1114,7 +1132,7 @@ func (service *Service) TestConnection(ctx context.Context, id string) (Connecti
 // testViaDrift 通过绑定的 Drift 实例测试连接（联邦负载均衡路径）。
 // 轮询 datasource_drift_bindings 中 register_status='registered' 的绑定，
 // 用对应实例查连接（datagov_<dsID>）并调 test；某实例失败则切换下一个（HA 兜底）。
-// 第二个返回值 ok=false 表示没有可用绑定（调用方退回直连兜底）。
+// 第二个返回值 ok=false 表示没有可用绑定（默认策略下调用方直接返回失败而非直连兜底）。
 //
 // 联邦负载均衡（plan_drift_load_balancing.md）：
 //   - 起步按 service.balancer.Pick 决定的顺序逐个尝试

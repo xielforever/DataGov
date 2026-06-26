@@ -146,3 +146,238 @@ When adding a new feature page backed by mock data:
 3. Add service functions in `src/services/api.ts`.
 4. Load data in the page through the service functions.
 5. Keep create/update/status interactions going through the same mock API path, even if MSW only mutates in-memory arrays.
+
+## Code Organization
+
+```
+src/
+├── App.tsx                  # Root component — auth, routing, layout shell
+├── main.tsx                 # Entry point, MSW init
+├── index.css                # Tailwind import + global keyframes
+├── components/
+│   ├── ai/                  # AI assistant panel + chat UI
+│   ├── common/              # Shared UI: Skeleton, InlineEdit, badges, modals
+│   └── layout/              # Sidebar, Header
+├── constants/               # UI-only config: colors, labels, tab defs, form defaults
+├── hooks/                   # Custom hooks: useDebounce, useTableSort, etc.
+├── mock/
+│   ├── data.ts              # All mock business records and templates
+│   └── handlers.ts          # MSW request handlers
+├── navigation/
+│   └── registry.tsx         # Menu tree + route view map + MenuItem types
+├── pages/
+│   ├── approvals/           # ApprovalCenter.tsx
+│   ├── asset/               # 7 files: AssetOverview, AssetRegister, DataCatalog, DataLineage, DataMap, BusinessDomainManage, components/
+│   ├── auth/                # Login, Register, ForgotPassword forms
+│   ├── dashboard/           # Dashboard.tsx, DataGovernancePanel.tsx
+│   ├── development/         # DataModeling, DataSync, RealtimeCompute, ScriptDev, TaskOps, TaskOrchestration, TaskSchedule
+│   ├── home/                # GovernanceHome.tsx
+│   ├── metadata/            # DataSource, MetadataCollect, MetadataManage, MetadataModel
+│   ├── quality/             # QualityCheck, QualityMonitor, QualityReport, QualityRules, MetricManage
+│   ├── security/            # AccessControl, AuditLog, DataMask, SecurityLevel, SensitiveScan
+│   ├── service/             # DataServiceApi, DataSharing
+│   ├── standard/            # StandardDef, StandardMap, StandardEval, CodeManage
+│   └── system/              # UserManage, RoleManage, OrgManage, NotificationManage, OperationLog, SystemConfig, DriftIntegration, TagDictionary
+├── services/
+│   └── api.ts               # All API calls, auth helpers (getStoredAuthToken, persistAuthSession, clearAuthSession)
+├── types/
+│   └── api.ts               # Centralized API request/response types
+└── utils/
+    └── permissions.ts       # hasPermission, role-based access helpers
+```
+
+### File Naming
+
+- **Pages**: PascalCase files (e.g., `ScriptDev.tsx`, `DataLineage.tsx`) inside kebab-case domain directories (e.g., `pages/standard/`)
+- **Components**: PascalCase files (e.g., `InlineEdit.tsx`)
+- **Hooks**: camelCase with `use` prefix: `useDebounce.ts`
+- **Services**: flat `api.ts` — all exports are named (no default export)
+- **Types**: flat `api.ts` — interfaces/types centralized, not co-located with components
+
+## TypeScript Conventions
+
+From `tsconfig.json`:
+
+```json
+{
+  "strict": true,
+  "noUnusedLocals": true,
+  "noUnusedParameters": true,
+  "noFallthroughCasesInSwitch": true
+}
+```
+
+**Hard constraints**:
+
+- Never use `as any`, `@ts-ignore`, or `@ts-expect-error`
+- Never leave unused imports, variables, or parameters — the compiler will reject them
+- Never use `// eslint-disable` (no ESLint configured; compiler is the linter)
+
+**Type patterns** (observed across the codebase):
+
+- Local interfaces/types defined at the top of each page file — **do not** put page-specific types into `src/types/api.ts` unless they cross API boundaries
+- Union types for status fields: `type StandardStatus = "draft" | "reviewing" | "published" | "offline"`
+- Status config maps follow this exact shape:
+  ```ts
+  const STATUS_CONFIG = {
+    draft: {
+      label: "草稿中",
+      color: "text-slate-400",
+      bg: "bg-slate-500/15",
+      border: "border-slate-500/30",
+      dot: "bg-slate-400",
+    },
+    // ...
+  };
+  ```
+- Imports: absolute `@/` for cross-directory, relative `../../` for same-directory neighbors
+- Named imports only — no `import * as` or default re-exports of modules
+- Default export for page components, named exports for services and utilities
+
+## React Component Patterns
+
+- **State**: local `useState` and `useEffect` — no global state library (no zustand/redux/context providers)
+- **Props drilling**: passed through props, not context
+- **Lifecycle**: event listeners cleaned up in `useEffect` return; `let canceled = false` pattern for async cleanup
+- **Auth**: auth state read from `localStorage` via helper functions in `api.ts`, no dedicated auth context
+- **Error handling**: `fetchJson()` throws on non-0 code. Pages use `try/catch` with `react-hot-toast` for user-facing errors
+- **Empty/loading states**: pages must handle loading (`CardSkeleton`), empty (`EmptyState`), and error states — do not render blank when data is missing
+
+## API Patterns
+
+All API calls go through `src/services/api.ts`. **Never call `fetch()` directly from a component.**
+
+```ts
+// Response convention (both mock and real backend)
+// Success: { code: 0, message: "success", data: ... }
+// Error:   { code: errCode, message: "error description" }
+
+// fetchJson() auto-checks code !== 0 and throws
+async function fetchJson(url: string, options?: RequestInit): Promise<any>;
+```
+
+**CRUD naming** (follow existing pattern exactly):
+
+```ts
+fetchXxx(); // GET    /resource
+createXxx(data); // POST   /resource
+updateXxx(id, data); // PUT    /resource/{id}
+offlineXxx(id); // POST   /resource/{id}/offline
+```
+
+**Request/response types** go in `src/types/api.ts`. Use the existing naming convention: `CreateXxxData`, `UpdateXxxData`, `XxxData` for responses.
+
+## Backend (Go)
+
+The Go backend at `backend/` is a **stdlib HTTP server** with modular service architecture.
+
+### Architecture
+
+```
+backend/
+├── cmd/datagov-api/main.go    # Entry — wires config, DB, Redis, starts server
+├── internal/
+│   ├── modules/               # Feature modules — each gets a Service struct
+│   │   ├── ai/
+│   │   ├── approvals/
+│   │   ├── assets/
+│   │   ├── development/
+│   │   ├── iam/
+│   │   ├── metadata/
+│   │   ├── system/
+│   │   └── tagdict/
+│   └── platform/              # Shared infrastructure
+│       ├── config/            # Env-based config (DATAGOV_* prefix)
+│       ├── database/          # pgx/v5 pool
+│       ├── drift/             # Drift API client
+│       ├── httpx/             # JSON response helpers
+│       ├── idutil/            # UUID generation
+│       ├── redisx/            # go-redis client
+│       ├── server/            # HTTP mux, route registration, middleware
+│       └── vault/             # Vault API client
+└── migrations/                # SQL migration files (auto-run on startup)
+```
+
+### Go Conventions
+
+- **Router**: Go 1.22+ pattern routing (`"GET /api/v1/health"`, `"POST /api/v1/assets/register"`)
+- **Service pattern**: Each module is a `*Service` struct created in `server.New()`, with DB injected
+- **Handlers**: Methods on `*Server`: `server.handleListDataSources`, `server.handleCreateDataSource`
+- **Middleware**: `cors()`, `requestLog()`, `recover()` — chained as `server.recover(server.cors(server.requestLog(server.mux)))`
+- **Error responses**: `httpx.Error(w, http.StatusXXX, errCode, "message")`
+- **Dependencies**: pgx/v5 (PostgreSQL), go-redis/v9, golang.org/x/crypto (bcrypt)
+- **Config**: Environment variables with `DATAGOV_` prefix, loaded from `.env.local` (gitignored). Template in `backend/.env.example`
+- **No framework**: Pure stdlib — no gin, chi, echo, or fiber
+- **Migrations**: `backend/migrations/*.sql` — auto-run on startup unless `DATAGOV_AUTO_MIGRATE=false`
+
+### When editing backend code
+
+- Keep routes in `server.go` `routes()` method — follow the existing `METHOD /path` pattern
+- Module logic goes in `internal/modules/{module}/`, not in server.go
+- New database tables need a migration in `backend/migrations/`
+- Config keys go through `internal/platform/config/`, not hardcoded or read directly from env
+
+## Styling
+
+- **Tailwind CSS 4** with `@import "tailwindcss"` in `index.css` (no `tailwind.config.js`)
+- Custom keyframes and global animations in `index.css` (`.animate-shake`, `float1`–`float3`, `fadeIn`)
+- **Color palette** (dark theme):
+  - Background: `bg-slate-950` (main), `bg-slate-900` (cards), `bg-slate-800` (form inputs)
+  - Accent: `bg-cyan-500/10` (selected rows), `text-cyan-400` (links, active)
+  - Borders: `border-slate-700/50` or `border-slate-700`
+  - Text: `text-slate-300` (body), `text-slate-400` (secondary), `text-white` (headings)
+  - Status colors: `text-emerald-400` (success), `text-amber-400` (warning), `text-red-400` (error)
+- Use `clsx` + `tailwind-merge` for conditional classes when available
+- Do not create CSS modules or separate stylesheets — keep styles in Tailwind classes
+- Do not introduce a CSS preprocessor (SASS/LESS)
+
+## Testing
+
+- **No unit tests** configured for frontend (`src/`). Do not create Jest or Vitest test files unless explicitly asked.
+- **E2E**: `tests/e2e/core-path.mjs` — a single Playwright smoke test. Run with `npm run e2e:core`.
+- **Build validation**: Use `npx.cmd vite build --emptyOutDir=false` as the primary quality gate.
+- **Backend**: `backend/internal/modules/metadata/supported_types_test.go` — only existing Go test file. Follow its pattern if adding new Go tests.
+- After any edit, run `lsp_diagnostics` on changed files and ensure no new errors.
+
+## Git Commit Conventions
+
+From existing commit history:
+
+```
+feat: ✨ 接入生产级 AI Copilot 后端闭环
+feat(drift): complete 4 federation plan deliverables
+fix: 🐛 修复脚本开发页
+docs: 📝 添加脚本开发界面增强实现计划文档
+chore: 🔧 清理根目录临时脚本
+chore: commit pre-existing worktree changes
+```
+
+**Rules**:
+
+- Format: `<type>(<scope>): <emoji> <subject>` or `<type>: <emoji> <subject>`
+- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `revert`
+- Emoji mapping: feat:✨ | fix:🐛 | docs:📝 | style:💄 | refactor:♻️ | perf:⚡ | test:✅ | chore:🔧 | revert:⏪
+- Subject in **Chinese** for feature/fix, English acceptable for chore/docs
+- Optional scope: `feat(drift):` or `feat:`
+- Never commit secrets, `.env.local`, or large binary files
+
+## Architecture Decisions
+
+| Decision                                   | Rationale                                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| No global state library                    | App complexity doesn't yet warrant it; prop drilling suffices                                                     |
+| Stdlib Go backend (no framework)           | Minimize dependencies; Go 1.22 routing is sufficient                                                              |
+| MSW for mock API                           | Browser service workers intercept real `fetch()` calls — zero code changes between mock and real backend          |
+| Single `api.ts` service file               | All calls in one place avoids import spaghetti; split only when it exceeds maintainability                        |
+| Page-local type definitions                | Types that don't cross API boundaries live with their page — avoids premature abstraction                         |
+| Monolithic service resolver in `server.go` | All modules wired at startup; each module is a `*Service` struct with DB injected                                 |
+| `VITE_BACKEND_TARGET` proxy pattern        | Vite proxies specific `/api/v1/*` paths to Go backend when `VITE_BACKEND_TARGET` is set; MSW intercepts otherwise |
+
+## Known Gotchas
+
+- `npm run build` may fail on Windows when `dist/index.html` is locked — use `npx.cmd vite build --emptyOutDir=false`
+- MSW service worker requires HTTPS (or localhost) for secure context — Vite auto-HTTPS via self-signed certs in `.cert/`
+- AI Copilot backend uses `MiniMax-M3` model — do not hardcode model names in frontend; backend returns capabilities list
+- Drift integration is federated: `DATAGOV_DRIFT_*` env vars configure the Drift API client
+- Self-signed certs in `.cert/` are gitignored — each dev generates their own
+- `sidebarCollapsed` state in `App.tsx` uses `lg:ml-16` vs `lg:ml-64` — any sidebar width change must update both values

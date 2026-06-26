@@ -121,7 +121,7 @@ func run(args []string) error {
 	lbPolicy := lbRegistry.Default(cfg.Drift.LoadBalancingPolicy)
 	logger.Info("drift lb policy", "policy", lbPolicy.Name(), "configured", cfg.Drift.LoadBalancingPolicy)
 
-	metadataService := metadata.NewService(dbPool, cfg.Sample, logger, vaultClient, driftClient, lbPolicy)
+		metadataService := metadata.NewService(dbPool, cfg.Sample, logger, vaultClient, driftClient, lbPolicy, cfg.Drift.DriftOnlyTest)
 	if err := metadataService.Bootstrap(ctx); err != nil {
 		return err
 	}
