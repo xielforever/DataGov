@@ -17,14 +17,31 @@ The product should feel like an enterprise data governance workbench: dense, str
 
 ## Commands
 
-Use these commands from the repository root:
+The project runs via systemd services on the server:
 
-```powershell
-npm run dev -- --host 127.0.0.1 --port 5174
-npx.cmd vite build --emptyOutDir=false
+```bash
+# Frontend (npm run dev)
+sudo systemctl start datagov-frontend
+sudo systemctl stop datagov-frontend
+sudo systemctl restart datagov-frontend
+sudo systemctl status datagov-frontend
+
+# Backend API (prebuilt binary at /opt/datagov/bin/datagov-api)
+sudo systemctl start datagov-api
+sudo systemctl stop datagov-api
+sudo systemctl restart datagov-api
+sudo systemctl status datagov-api
+
+# View real-time logs
+sudo journalctl -fu datagov-frontend
+sudo journalctl -fu datagov-api
 ```
 
-Prefer `npx.cmd vite build --emptyOutDir=false` for validation. `npm run build` may fail on Windows when `dist/index.html` is locked.
+For build validation, run from the repository root:
+
+```bash
+npx vite build --emptyOutDir=false
+```
 
 The local development URL is usually:
 
@@ -376,7 +393,7 @@ chore: commit pre-existing worktree changes
 ## Known Gotchas
 
 - `npm run build` may fail on Windows when `dist/index.html` is locked — use `npx.cmd vite build --emptyOutDir=false`
-- MSW service worker requires HTTPS (or localhost) for secure context — Vite auto-HTTPS via self-signed certs in `.cert/`
+- Frontend runs under systemd as `datagov-frontend.service`; view logs via `sudo journalctl -fu datagov-frontend`
 - AI Copilot backend uses `MiniMax-M3` model — do not hardcode model names in frontend; backend returns capabilities list
 - Drift integration is federated: `DATAGOV_DRIFT_*` env vars configure the Drift API client
 - Self-signed certs in `.cert/` are gitignored — each dev generates their own
