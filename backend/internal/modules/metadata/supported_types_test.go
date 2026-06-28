@@ -116,9 +116,6 @@ func TestCachedSupportedTypes_Expired(t *testing.T) {
 
 func TestMergeSupportedTypes_Basic(t *testing.T) {
 	// 测试 merge 核心逻辑：两个实例返回不同类型，合并后不重复
-	instances := []drift.Instance{
-		{ID: "drift-A"}, {ID: "drift-B"},
-	}
 	service := &Service{driftClient: nil}
 	// fanOutSupportedTypes 需要 driftClient 有值才能跑
 	// 这里只验证一个前提：如果 driftClient 为 nil，ListSupportedDbTypes 走 fallback
@@ -134,9 +131,9 @@ func TestMergeSupportedTypes_Basic(t *testing.T) {
 		t.Fatal("expected types")
 	}
 	// 验证 fallback 不包含 Sources（nil client 路径无 Drift 实例）
-	for _, t := range types {
-		if len(t.Sources) != 0 {
-			t.Errorf("type %s has non-empty sources: %v", t.Type, t.Sources)
+	for _, typ := range types {
+		if len(typ.Sources) != 0 {
+			t.Errorf("type %s has non-empty sources: %v", typ.Type, typ.Sources)
 		}
 	}
 }

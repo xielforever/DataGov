@@ -517,12 +517,11 @@ var supportedTypesCache sync.Map
 
 // cachedSupportedTypes 读缓存，过期时返回 nil。
 func cachedSupportedTypes(key string) []SupportedDbTypeInfo {
-	type entry struct {
-		items    []SupportedDbTypeInfo
-		expireAt time.Time
-	}
 	if v, ok := supportedTypesCache.Load(key); ok {
-		if e, ok := v.(entry); ok && time.Now().Before(e.expireAt) {
+		if e, ok := v.(struct {
+			items    []SupportedDbTypeInfo
+			expireAt time.Time
+		}); ok && time.Now().Before(e.expireAt) {
 			return e.items
 		}
 		supportedTypesCache.Delete(key)
