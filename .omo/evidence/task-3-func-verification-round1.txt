@@ -1,0 +1,56 @@
+TASK 3 — FUNCTIONAL VERIFICATION ROUND 1
+==========================================
+
+Goal: Add SQL migration + 23 stub route handlers for task development pages.
+
+WHAT WAS DONE:
+1. Created backend/migrations/000014_add_task_tables.sql with 13 tables:
+   - task_orchestrations
+   - task_schedules
+   - task_dag_runs
+   - task_instances
+   - task_ops_alerts
+   - task_resource_queues
+   - task_schedule_tasks
+   - task_orch_tasks
+   - task_triggers
+   - task_logs
+   - task_variables
+   - task_notifications
+   - task_permissions
+
+2. Added 23 stub route handlers to backend/internal/platform/server/server.go:
+   GET    /api/v1/development/orchestrations          → handleListOrchestrations
+   POST   /api/v1/development/orchestrations          → handleCreateOrchestration
+   GET    /api/v1/development/orchestrations/{id}      → handleGetOrchestration
+   PUT    /api/v1/development/orchestrations/{id}      → handleUpdateOrchestration
+   DELETE /api/v1/development/orchestrations/{id}      → handleDeleteOrchestration
+   GET    /api/v1/development/orch/dag-runs            → handleListDagRuns
+   POST   /api/v1/development/orch/dag-runs            → handleTriggerDagRun
+   GET    /api/v1/development/orch/dag-runs/{id}       → handleGetDagRun
+   GET    /api/v1/development/schedules                → handleListSchedules
+   POST   /api/v1/development/schedules                → handleCreateSchedule
+   PUT    /api/v1/development/schedules/{id}           → handleUpdateSchedule
+   DELETE /api/v1/development/schedules/{id}           → handleDeleteSchedule
+   POST   /api/v1/development/schedules/{id}/toggle    → handleToggleSchedule
+   GET    /api/v1/development/schedules/{id}/tasks     → handleListScheduleTasks
+   POST   /api/v1/development/schedules/{id}/tasks     → handleAddScheduleTask
+   DELETE /api/v1/development/schedules/{id}/tasks/{taskId} → handleRemoveScheduleTask
+   GET    /api/v1/development/ops/instances            → handleListOpsInstances
+   POST   /api/v1/development/ops/instances/{id}/rerun → handleRerunInstance
+   POST   /api/v1/development/ops/instances/{id}/stop  → handleStopInstance
+   GET    /api/v1/development/ops/alerts               → handleListOpsAlerts
+   GET    /api/v1/development/ops/queues               → handleListOpsQueues
+   GET    /api/v1/development/logs                     → handleListTaskLogs
+   GET    /api/v1/development/notifications            → handleListTaskNotifications
+
+VERIFICATION:
+- go build ./cmd/datagov-api/ → SUCCESS (no errors)
+- go vet ./internal/platform/server/ → SUCCESS (no warnings)
+- 13 CREATE TABLE statements confirmed in migration
+- 23 route registrations confirmed in server.go
+- 46 handler references (23 route + 23 definition) confirmed
+
+FILES CHANGED:
+- backend/migrations/000014_add_task_tables.sql  (NEW — 13 tables)
+- backend/internal/platform/server/server.go     (MODIFIED — +23 routes, +23 handlers)

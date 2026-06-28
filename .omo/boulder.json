@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "active_work_id": "project-control-system",
+  "works": {
+    "project-control-system": {
+      "work_id": "project-control-system",
+      "active_plan": ".omo/plans/project-control-system.md",
+      "plan_name": "project-control-system",
+      "session_ids": ["opencode:<current_session>"],
+      "status": "active",
+      "worktree_path": null
+    }
+  }
+}

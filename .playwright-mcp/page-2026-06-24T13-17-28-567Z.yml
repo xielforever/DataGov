@@ -1,0 +1,39 @@
+- generic [ref=e3]:
+  - generic [ref=e8]:
+    - generic [ref=e10]:
+      - img [ref=e14]
+      - generic [ref=e17]:
+        - heading "数据治理平台登录" [level=1] [ref=e18]
+        - paragraph [ref=e19]: 数据集成、数据资产、标准规范、血缘监控
+    - generic [ref=e20]: 仅支持工号、域账号或企业邮箱登录
+    - generic [ref=e21]:
+      - generic [ref=e22]:
+        - generic [ref=e23]: 工号 / 域账号 / 邮箱
+        - generic [ref=e24]:
+          - textbox "工号、域账号或邮箱" [ref=e25]:
+            - /placeholder: account
+          - img [ref=e26]
+      - generic [ref=e29]:
+        - generic [ref=e30]: 安全密码
+        - generic [ref=e31]:
+          - textbox "安全密码" [ref=e32]:
+            - /placeholder: password
+          - button "显示密码" [ref=e33]:
+            - img [ref=e34]
+      - generic [ref=e37]:
+        - generic [ref=e38] [cursor=pointer]:
+          - checkbox "记住账户" [ref=e39]
+          - text: 记住账户
+        - button "忘记安全密码？" [ref=e40]
+      - button "进入治理空间" [ref=e41]:
+        - generic [ref=e44]:
+          - text: 进入治理空间
+          - img [ref=e45]
+    - generic [ref=e49]: 还没有账户？
+    - button "注册企业账户" [ref=e51]:
+      - img [ref=e52]
+      - text: 注册企业账户
+    - generic [ref=e55]:
+      - img [ref=e56]
+      - text: 本系统已经过平台安全级信息等级保护测评
+  - generic [ref=e58]: 数据安全监管 © 2026 DGP DataForge Inc. 保留所有权利。

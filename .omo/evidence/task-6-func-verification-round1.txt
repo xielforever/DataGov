@@ -1,0 +1,113 @@
+Task Schedule Functional Verification - Round 1
+=============================================
+Date: 2026-06-24 21:25:24
+URL: https://127.0.0.1:5174/?view=task-schedule (query-param routing, not /development/task-schedule)
+Browser: Playwright Chromium headless, ignore_https_errors=True
+
+SUMMARY:
+  11/15 checks passed. Page renders but shows TableSkeleton (loading spinner),
+  NOT schedule data and NOT ErrorFallback. The known try/finally-without-catch
+  bug is CONFIRMED. Root cause: 8 API endpoints declared in api.ts have ZERO
+  MSW mock handlers in handlers.ts. All 5 fetch calls fail silently (unhandled
+  promise rejections), triggering the skeleton fallback path.
+
+RESULTS:
+  [PASS] Navigate to app
+         Loaded: https://127.0.0.1:5174/
+
+  [PASS] Login submitted
+         URL after login: https://127.0.0.1:5174/
+
+  [PASS] Sidebar navigation
+         https://127.0.0.1:5174/?view=task-schedule
+
+  [PASS] Page URL contains task-schedule
+         https://127.0.0.1:5174/?view=task-schedule
+
+  [PASS] Not on login page
+
+  [PASS] Chinese content present
+
+  [PASS] Cron expressions visible
+
+  [FAIL] Status badges visible
+         已启用/已暂停 badges
+
+  [FAIL] Schedule article cards
+         0 <article> tags found
+
+  [PASS] Showing skeleton (error state)
+         Skeleton indicates failed load OR loading state
+
+  [FAIL] Showing ErrorFallback
+         ErrorFallback is reachable
+
+  [PASS] BUG CONFIRMED
+         Skeleton shown instead of data (try/finally without catch)
+
+  [FAIL] Action buttons
+         Cannot test - no articles to interact with
+
+  [PASS] Error-state behavior
+         Skeleton shown (try/finally without catch - known bug)
+
+  [PASS] Console errors
+         0 errors, 0 warnings
+
+
+BUG DOCUMENTATION: Error-State Handling (TaskSchedule.tsx)
+==========================================================
+
+Location: src/pages/development/TaskSchedule.tsx
+
+Lines 142:   const [error, setError] = useState(false);
+Lines 146-165: const loadData = async () => {
+                 setLoading(true);
+                 try {
+                   // ... fetch 5 API endpoints
+                 } finally {
+                   setLoading(false);
+                 }
+               };
+Lines 222-224: if (error) { return <ErrorFallback onRetry={loadData} />; }
+Lines 225-231: if (loading || !overview) { return <TableSkeleton />; }
+
+ROOT CAUSE: loadData uses try/finally WITHOUT a catch block.
+setError(true) is NEVER called, so `error` is always false.
+
+ADDITIONAL FINDING - Missing MSW Handlers:
+  The TaskSchedule page calls these 8 API endpoints (src/services/api.ts:794-832):
+    1. GET  /development/task-schedule-overview      → fetchTaskScheduleOverview()
+    2. GET  /development/task-schedules               → fetchTaskSchedules()
+    3. POST /development/task-schedules/{id}/status   → updateTaskScheduleStatus()
+    4. POST /development/task-schedules/{id}/run      → runTaskSchedule()
+    5. GET  /development/task-schedule-dependencies   → fetchTaskScheduleDependencies()
+    6. GET  /development/task-schedule-calendars      → fetchTaskScheduleCalendars()
+    7. GET  /development/task-schedule-backfills      → fetchTaskScheduleBackfills()
+    8. POST /development/task-schedule-backfills       → createTaskScheduleBackfill()
+
+  ZERO handlers exist in src/mock/handlers.ts for any of these paths.
+  All fetchJson() calls reject with unhandled promise rejections.
+  Even if the catch block bug were fixed, ErrorFallback would show due to missing API data.
+
+  The GovernanceHome page also has a missing handler:
+    - GovernanceHome.tsx calls fetchJson("/governance-overview") which is also unhandled
+    → 2 console errors logged in initial page load (not task-schedule page)
+
+CONSEQUENCES:
+  1. The ErrorFallback on line 222 is UNREACHABLE code.
+  2. When any of the 5 API calls fail:
+     a. finally block runs: setLoading(false)
+     b. overview remains null (never set by failed await)
+     c. Check (loading || !overview) → true → shows <TableSkeleton />
+     d. User sees 'loading skeleton' forever instead of error message
+  3. The failed promise rejection goes unhandled (no .catch, no try/catch).
+
+EXPECTED FIX: Add .catch(() => setError(true)) or change to try/catch/finally.
+
+OBSERVED BEHAVIOR (this run):
+  - Showing skeleton (error state): Skeleton indicates failed load OR loading state
+  - BUG CONFIRMED: Skeleton shown instead of data (try/finally without catch)
+  - Error-state behavior: Skeleton shown (try/finally without catch - known bug)
+
+Screenshots saved to: /data/DataGov/.omo/evidence/screenshots

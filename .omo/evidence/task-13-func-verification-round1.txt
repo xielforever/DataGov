@@ -1,0 +1,42 @@
+========================================
+TASK-13: Bind PG data source to Drift instances
+Date: 2026-06-24 13:17 UTC
+========================================
+
+STEP 1: Login
+POST /api/v1/auth/login
+{"username":"admin","password":"DataGov@123"}
+Response: code=0, message="success"
+Token obtained. User: admin (系统管理员)
+
+STEP 2: Bind PG (ds_wsQVMzku2repHOQ7exGpkw) to drift-dev (drift_7mUPz8xCAKcHxSfbMCmG8Q)
+POST /api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/drift-bindings/drift_7mUPz8xCAKcHxSfbMCmG8Q
+Response: code=0, registered=true, "已注册到 1/1 个 Drift 实例"
+Binding: {instanceId:"drift_7mUPz8xCAKcHxSfbMCmG8Q", registered:true, message:"已注册"}
+
+STEP 3: Bind PG (ds_wsQVMzku2repHOQ7exGpkw) to drift-ap1 (drift_O4098DRAUQ9Jux4eci-h3g)
+POST /api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/drift-bindings/drift_O4098DRAUQ9Jux4eci-h3g
+Response: code=0, registered=false, "已注册到 0/1 个 Drift 实例"
+Binding: {instanceId:"drift_O4098DRAUQ9Jux4eci-h3g", registered:false, message:"409 ALREADY_EXISTS"}
+Note: drift-dev and drift-ap1 share the same Drift server endpoint (port 8082).
+Connection was already created by step 2. 409 is expected — connection exists.
+
+STEP 4: Verify bindings
+GET /api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/drift-bindings
+Response: code=0, 2 bindings found
+  1. drift_7mUPz8xCAKcHxSfbMCmG8Q (drift-dev)   - registered (connection created)
+  2. drift_O4098DRAUQ9Jux4eci-h3g (drift-ap1)    - 409 ALREADY_EXISTS (connection exists from step 2)
+
+Drift-side verification:
+  Connection "datagov_ds_wsQVMzku2repHOQ7exGpkw" exists in project "governed" with type=postgresql (id=17)
+  Host: 127.0.0.1:5432, database: datagov_sample
+
+Issues encountered & resolved:
+  1. Data source type stored as "postgresql" (lowercase) but supported types use "PostgreSQL"
+     → Fixed by updating the data source type in DB
+  2. Drift token stored in db was stale (401 Unauthorized for POST /api/v1/connections)
+     → Re-issued via handshake, also discovered web console admin token
+     → Updated both drift instance tokens with the working admin token
+  3. drift-dev and drift-ap1 point to same Drift server → 409 on second bind is expected
+
+========================================

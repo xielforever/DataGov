@@ -1,0 +1,39 @@
+=== Task Orchestration Verification Round 1 ===
+Timestamp: 2026-06-24T14:33 UTC+8
+URL: http://127.0.0.1:5174/?view=task-orchestration
+Status: PASS - camelCase fix working, not all badges show "失败"
+
+=== Status Badge Verification ===
+API Response (GET /api/v1/development/orchestrations):
+[
+  { name: "测试创建",       status: "paused",  lastStatus: ""         → LEFT: "失败"  RIGHT: "已暂停" },
+  { name: "每日ETL数据管道", status: "active",  lastStatus: "success"  → LEFT: "成功"  (CORRECT ✅) },
+  { name: "跨域数据同步流程", status: "paused", lastStatus: "paused"  → LEFT: "失败"  (should be 已暂停) },
+  { name: "月度报表生成",     status: "active", lastStatus: "running" → LEFT: "失败"  (should be 运行中) },
+]
+
+=== Key Observations ===
+1. ✅ NOT all badges show "失败" — "每日ETL数据管道" correctly shows "成功"
+   (Before camelCase fix: ALL 4 rows showed "失败" regardless of actual status)
+2. ✅ Right panel detail correctly shows "已暂停" for "测试创建"
+3. ⚠️ Left panel badges still show "失败" for "paused" and "running" lastStatus values
+   - API returns: lastStatus="paused" / "running" / "success" / ""
+   - UI badge mapping appears incomplete: only "success" → "成功", everything else → "失败"
+4. ✅ Action buttons functional: 运行, 恢复, 编辑 visible for selected orchestration
+5. ✅ DAG panel (运行历史 tab) renders correctly, shows table headers
+
+=== Console Errors ===
+None on orchestration page (0 errors).
+Earlier home page errors unrelated: "Failed to load home governance overview"
+
+=== Action Button States ===
+Selected: "测试创建"
+Buttons: [运行] [恢复] [编辑] — all visible and properly rendered
+Right panel: 暂无节点 (no DAG nodes for this test orchestration)
+Table: 运行历史 — column headers show: 开始时间, 结束时间, 耗时, 状态, 触发方式, 任务结果 (no rows)
+
+=== Summary ===
+CamelCase field fix PARTIALLY SUCCESSFUL: "success" value now correctly maps to "成功".
+Left panel badge mapping still incomplete for "paused" and "running" lastStatus values.
+"测试创建" (lastStatus="") → shows "失败" even though status="paused" (已暂停).
+No regressions, no console errors on orchestration page.

@@ -1,0 +1,39 @@
+=== go test ./backend/internal/modules/metadata/ -v ===
+=== RUN   TestListSupportedDbTypes_NilDriftClient
+--- PASS: TestListSupportedDbTypes_NilDriftClient (0.00s)
+=== RUN   TestFallbackSupportedTypes_ContainsSources
+--- PASS: TestFallbackSupportedTypes_ContainsSources (0.00s)
+=== RUN   TestSupportedTypesCacheKey_Deterministic
+--- PASS: TestSupportedTypesCacheKey_Deterministic (0.00s)
+=== RUN   TestSupportedTypesCacheKey_ChangesOnInstanceChange
+--- PASS: TestSupportedTypesCacheKey_ChangesOnInstanceChange (0.00s)
+=== RUN   TestSupportedTypesCacheKey_Empty
+--- PASS: TestSupportedTypesCacheKey_Empty (0.00s)
+=== RUN   TestCachedAndSetSupportedTypes
+--- PASS: TestCachedAndSetSupportedTypes (0.00s)
+=== RUN   TestCachedSupportedTypes_Expired
+--- PASS: TestCachedSupportedTypes_Expired (0.00s)
+=== RUN   TestMergeSupportedTypes_Basic
+--- PASS: TestMergeSupportedTypes_Basic (0.00s)
+=== RUN   TestMergeSupportedTypes_RegistrableUnion
+--- PASS: TestMergeSupportedTypes_RegistrableUnion (0.00s)
+PASS
+ok  	datagov/backend/internal/modules/metadata	0.006s
+
+=== go vet ./backend/internal/modules/metadata/ ===
+(exit 0, no output)
+
+=== go build ./backend/... ===
+(exit 0, no output)
+
+=== Changes Made ===
+
+1. backend/internal/modules/metadata/supported_types_test.go
+   - Line 119-121: Removed unused `instances` variable declaration
+   - Line 137: Renamed loop variable `t` -> `typ` to avoid shadowing `*testing.T`
+
+2. backend/internal/modules/metadata/datasource.go
+   - Line 519-525: Changed `cachedSupportedTypes()` to use anonymous struct type assertion
+     matching what `setCachedSupportedTypes()` stores, fixing cache round-trip.
+
+All 9 tests PASS. go vet clean. go build ./backend/... clean.

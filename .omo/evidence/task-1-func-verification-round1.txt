@@ -1,0 +1,70 @@
+================================================================================
+TASK 1: Functional Verification — pgpool Absence & PostgreSQL Connectivity
+Date: 2026-06-24T12:57Z
+================================================================================
+
+## 1. pgpool Binary Check
+
+Command: which pgpool
+Output: (empty)
+Exit code: 1
+
+Verdict: NOT FOUND — no pgpool-II installed on this system.
+
+## 2. Listening Ports (ss -tlnp)
+
+Partial output (5432-relevant lines):
+  LISTEN 0  244  0.0.0.0:5432  0.0.0.0:*  users:(("postgres",pid=4110791,fd=5))
+  LISTEN 0  244  [::]:5432      [::]:*     users:(("postgres",pid=4110791,fd=6))
+
+No pgpool-II ports (common: 9999, 9898, 5433, 5434, 11002-11007) are listening.
+
+Verdict: PostgreSQL on 5432 only. No pgpool ports detected.
+
+## 3. Direct PostgreSQL Connection Test
+
+Command: PGPASSWORD=DataGov@local123 psql -h 127.0.0.1 -U datagov_app -d datagov_sample -c "SELECT 1"
+Output:
+ ?column?
+----------
+        1
+(1 row)
+
+Exit code: 0
+
+Verdict: PostgreSQL reachable at 127.0.0.1:5432, authentication succeeds, query returns expected result.
+
+## 4. DataGov Backend Health Check
+
+Command: curl -s http://127.0.0.1:8091/api/v1/health
+Output (full JSON):
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "service": "datagov-api",
+    "env": "development",
+    "status": "ok",
+    "generatedAt": "2026-06-24T12:57:01Z",
+    "checks": {
+      "migrations": { "status": "ok", "latencyMs": 1, "details": { "directory": "backend/migrations", "status": "ok", "total": 13, "applied": 13, "pending": 0 } },
+      "postgres":    { "status": "ok", "latencyMs": 7 },
+      "redis":       { "status": "ok", "latencyMs": 0 }
+    }
+  }
+}
+
+PG component status: "postgres": {"status": "ok", "latencyMs": 7}
+Exit code: 0
+
+Verdict: Backend reports PostgreSQL as reachable and healthy (7ms latency).
+
+## 5. Overall Verdict
+
+[PASS] — All checks green:
+  ✔ which pgpool     → NOT FOUND
+  ✔ ss -tlnp         → PostgreSQL on :5432, no pgpool ports
+  ✔ psql SELECT 1    → returns 1 row
+  ✔ health endpoint  → postgres status "ok"
+
+================================================================================

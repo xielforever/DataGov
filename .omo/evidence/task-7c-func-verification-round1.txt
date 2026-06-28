@@ -1,0 +1,125 @@
+================================================================================
+TASK OPS FUNCTIONAL VERIFICATION — ROUND 1
+================================================================================
+Date: 2026-06-24
+Tester: Sisyphus-Junior (automated via Playwright)
+URL: http://127.0.0.1:5174/?view=task-ops
+Backend: Go (running), MSW handlers bypassed (URL mismatch)
+
+================================================================================
+1. INITIAL PAGE LOAD
+================================================================================
+Result: ✅ PASS — Page renders without crash, zero console errors
+- Page header: "任务运维"
+- Subtitle: "面向运行实例、失败恢复、日志排查、资源队列和告警订阅的运维工作台"
+- KPI cards: 今日实例, 失败实例, 延迟实例, 队列压力
+- Instance list, logs panel, recovery plans, resource queues, alerts, status distribution all render
+
+================================================================================
+2. INSTANCE LIST (8 instances)
+================================================================================
+| ID       | Task Name   | Status | Priority | Action    |
+|----------|-------------|--------|----------|-----------|
+| inst-002 | DWD数据清洗   | 成功   | 高       | —         |
+| inst-003 | DWS汇总计算   | 成功   | 高       | —         |
+| inst-004 | ODS增量抽取   | 运行中 | 高       | 终止      |
+| inst-005 | 营收数据聚合   | 等待*  | 高       | —         |
+| inst-006 | PDF报表生成    | 失败   | 中       | 重跑      |
+| inst-007 | MySQL实时同步  | 等待   | 中       | —         |
+| inst-008 | 数据质量巡检   | 成功   | 低       | —         |
+| inst-001 | ODS增量抽取   | 等待   | 高       | —         |
+
+* inst-005 was originally "失败" but changed to "等待" by previous
+  rerun test (state mutation persisted in Go backend).
+
+Status distribution: 成功=3, 运行中=1, 失败=1, 等待=3
+
+================================================================================
+3. STATUS BADGE VERIFICATION
+================================================================================
+Result: ✅ PASS — All statuses render with correct colors/labels
+- "stopped" keyword: NOT FOUND — replaced with "等待" ✅
+- All fields use camelCase (taskName, instanceId, bizDate, etc.) ✅
+- Status config lookup: statusConfig[instance.status] works for all values ✅
+- Priority config lookup: priorityConfig[instance.priority] works ✅
+
+================================================================================
+4. ACTION BUTTON BEHAVIOR
+================================================================================
+4a. "重跑" button (restart failed instance)
+    Result: ❌ CRASH
+    - Clicking 重跑 on inst-006 calls POST /api/v1/development/ops/instances/inst-006/rerun
+    - Go backend returns: {"code":0,"message":"success","data":{"id":"inst-006","status":"waiting"}}
+    - RESPONSE IS PARTIAL: Only {id, status} — MISSING taskName, instanceId, priority, bizDate,
+      resourceGroup, retryCount, errorMessage, duration, etc.
+    - The partial object replaces full object in React state
+    - On re-render, instance.priority === undefined
+    - priorityConfig[undefined] === undefined
+    - Accessing undefined.bg → "Cannot read properties of undefined (reading 'bg')"
+
+4b. "终止" button (stop running instance)
+    Result: ❌ CRASH (same root cause)
+    - Clicking 终止 on inst-004 calls POST /api/v1/development/ops/instances/inst-004/stop
+    - Go backend returns partial object with only {id, status}
+    - Accessing undefined.border → "Cannot read properties of undefined (reading 'border')"
+
+ROOT CAUSE: Go backend POST endpoints for rerun/stop return only {id, status}
+instead of the full TaskInstance object. The frontend correctly uses the
+returned data to replace the instance in state, but since the response is
+incomplete, fields like priority, taskName, bizDate become undefined.
+
+================================================================================
+5. ALERTS SECTION
+================================================================================
+Result: ✅ PASS — 4 alerts render correctly
+| Alert Name            | Status | Channels    | Rule             | Subs | Last Triggered             |
+|-----------------------|--------|-------------|------------------|------|----------------------------|
+| 运行超时告警           | 已启用 | wechat,phone| duration > 30min | 3    | 2026-06-23T23:09:19+08:00 |
+| 任务失败告警           | 已启用 | wechat,phone| status == failed  | 3    | 2026-06-24T00:09:19+08:00 |
+| 资源队列拥堵告警       | 已启用 | wechat      | queue_load > 80%  | 5    | 2026-06-24T18:09:19+08:00 |
+| 上游数据未就绪告警     | 已暂停 | wechat,mail | upstream_delay    | 2    | 2026-06-23T21:09:19+08:00 |
+
+================================================================================
+6. RESOURCE QUEUES
+================================================================================
+Result: ✅ PASS — 3 queues render
+| Queue       | Status | Owner     | Capacity | Running | Waiting |
+|-------------|--------|-----------|----------|---------|---------|
+| default     | 正常   | 系统管理员 | 20%      | 12      | 3       |
+| compute-8c  | 繁忙   | 赵六      | 10%      | 8       | 6       |
+| compute-16c | 繁忙   | 王五      | 16%      | 8       | 10      |
+
+================================================================================
+7. CONSOLE ERRORS
+================================================================================
+Initial load: 0 errors ✅
+After "重跑" click: 1 error — TypeError (bg property)
+After "终止" click: 1 error — TypeError (border property)
+
+================================================================================
+8. MINOR ISSUES (non-crash)
+================================================================================
+- 队列压力 KPI shows "undefined%" — overview.usagePercentage field is undefined
+  from Go backend response
+- 耗时 values show raw milliseconds (e.g. "1320000") instead of formatted time
+- 运行日志 panel shows "当前实例暂无日志" — logs exist in mock data but
+  /api/v1/development/logs may not return them correctly
+- MSW handlers at /api/v1/development/task-ops-* are NEVER invoked because
+  frontend API calls use /api/v1/development/ops/* (URL mismatch)
+
+================================================================================
+9. SCREENSHOTS
+================================================================================
+- .omo/evidence/task-ops-screenshot1-instance-list.png — Full page, working render
+- .omo/evidence/task-ops-screenshot2-alerts-section.png — Alerts section (scroll bottom)
+- .omo/evidence/task-ops-screenshot2-crash-after-rerun.png — Blank page after crash
+
+================================================================================
+10. VERDICT
+================================================================================
+❌ INITIAL RENDER: PASS (no crash, correct statuses, camelCase fields)
+❌ ACTION BUTTONS: FAIL (crash due to Go backend returning partial objects)
+
+REQUIRED FIX: Go backend POST /development/ops/instances/:id/rerun and
+/development/ops/instances/:id/stop must return the FULL instance object,
+not just {id, status}.

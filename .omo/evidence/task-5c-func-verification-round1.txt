@@ -1,0 +1,59 @@
+Task Orchestration Page Verification — Round 1
+=================================================
+Date: 2026-06-24
+URL:  http://127.0.0.1:5174/?view=task-orchestration
+Auth: admin / DataGov@123 (already logged in as "张")
+
+RESULT: PASS — page renders without error banner, all 4 orchestrations listed
+
+SCREENSHOTS:
+  .omo/evidence/task-5c-orchestration-list.png — Full page orchestration list
+  .omo/evidence/task-5c-dag-panel.png       — DAG panel (empty state) + run history
+
+ORCHESTRATION COUNT: 4
+
+  ID          Name                  Status   Tasks  Cron          Last (label)
+  ──────────────────────────────────────────────────────────────────────────────
+  orch_9yhd.. 测试创建              已暂停    0      0 0 * * *     失败
+  orch-001    每日ETL数据管道        运行中    5      0 2 * * *     失败*
+  orch-002    跨域数据同步流程       已暂停    3      0 */2 * * *   失败*
+  orch-003    月度报表生成           运行中    8      0 6 1 * *    失败*
+
+  * Label bug: backend returns camelCase keys (last.status, avg.duration,
+    task.count), but frontend interface uses lastStatus, avgDuration, taskCount.
+    Values are undefined → "失败" always shown. Task count also missing ("个节点"
+    without number).
+
+STATUS BADGES OBSERVED:
+  Toolbar:  "运行中" (emerald badge for active) / "已暂停" (slate badge for paused)
+  Sidebar:  green dot (active) / gray dot (paused)
+
+ACTION BUTTONS (toolbar for selected orchestration):
+  · 运行   — triggers handleRun()
+  · 暂停/恢复 — toggle via handleOrchStatus()
+  · 编辑   — placeholder (toast: "新建编排功能开发中")
+
+DAG PANEL:
+  · Shows "暂无节点" (no DAG nodes in DB — curl confirmed empty array)
+  · Run history table visible below: columns 开始时间, 结束时间, 耗时, 状态, 触发方式, 任务结果
+  · 2 run history rows for 每日ETL数据管道: 成功/手动, 失败/手动
+
+CONSOLE ERRORS:
+  · Task orchestration page: 0 errors
+  · TaskOps.tsx (unrelated, pre-existing): TypeError "Cannot read properties of undefined (reading 'border')" at line 361
+
+NO 404 ERRORS in console.
+
+ROUTING NOTE:
+  App uses ?view= query params (not paths). Correct URL is ?view=task-orchestration,
+  not /development/task-orchestration (which routes to home/default).
+
+BACKEND API (verified via curl):
+  GET /api/v1/development/orchestrations         → 200, 4 records
+  GET /api/v1/development/orchestrations/{id}/dag-nodes → 200, empty array for all
+
+KNOWN ISSUE — snake_case / camelCase mismatch:
+  Backend returns: task_count, avg_duration, last_run, last_status, created_at
+  Frontend expects:  taskCount, avgDuration, lastRun, lastStatus, createdAt
+  Impact: lastStatus always shows "失败", taskCount shown as undefined → "个节点"
+  Fix: either add JSON tags to backend OR add mapping layer to frontend fetchJson

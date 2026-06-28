@@ -1,0 +1,31 @@
+# Codex Pass 2 P2 — API Contract Mismatch Fixes
+# Date: 2026-06-25
+
+## Build
+PASS: go build -o datagov-api ./cmd/datagov-api/
+
+## Issue 1: handleScheduleOverview field mismatch
+- OLD: {totalSchedules, running, paused, failedInstances}
+- NEW: {todayInstances, runningInstances, failedInstances, delayedInstances, avgRecoveryMinutes, queuePressure}
+- VERIFY: curl http://127.0.0.1:8091/api/v1/development/schedule-overview
+  ✅ Returns all 6 expected fields; todayInstances/runningInstances/failedInstances/delayedInstances from task_instances queries; avgRecoveryMinutes=0, queuePressure=0
+
+## Issue 2: handleUpdateScheduleStatus partial object
+- OLD: {id, status} only
+- NEW: Full schedule row with camelCase keys (id, name, taskCode, taskType, status, lastRunStatus, priority, owner, domain, cron, cycle, nextRunTime, lastRunAt, avgDuration, resourceGroup, description, createdAt, updatedAt)
+- VERIFY: POST /api/v1/development/schedules/sched-003/status {"status":"enabled"}
+  ✅ Returns full schedule object with all expected camelCase fields
+
+## Issue 3: handleCreateScheduleBackfill status 'pending'
+- OLD: {id, status: "pending"}
+- NEW: {id, status: "waiting"}
+- VERIFY: POST /api/v1/development/schedule-backfills {}
+  ✅ Returns status "waiting" (matches frontend backfillConfig: running/waiting/success/failed)
+
+## Issue 4: handleOpsOverview field mismatch
+- OLD: {totalInstances, runningInstances, failedInstances, waitingInstances}
+- NEW: {todayInstances, runningInstances, failedInstances, delayedInstances, avgRecoveryMinutes, queuePressure}
+- VERIFY: curl http://127.0.0.1:8091/api/v1/development/ops/overview
+  ✅ Returns all 6 expected fields matching Issue 1 shape; queries from task_instances table
+
+## All 4 P2 issues: FIXED ✅

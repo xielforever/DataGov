@@ -1,0 +1,49 @@
+# Task 11 — Drift Endpoint Configuration Fix
+## Verification Evidence — Round 1
+
+### 1. Old Config (before edit)
+File: /data/DataGov/.env.local
+```
+DATAGOV_DRIFT_ADDR=http://127.0.0.1:8090
+```
+
+### 2. ss Output (actual Drift port)
+```
+LISTEN 0  4096  *:8082  *:*  users:(("drift-api",pid=655654,fd=11))
+```
+Drift service confirmed running on port 8082 (not 8090).
+
+### 3. New Config (after edit)
+File: /data/DataGov/.env.local
+```
+DATAGOV_DRIFT_ADDR=http://127.0.0.1:8082
+```
+Only line 55 changed. All other lines untouched.
+
+### 4. Backend Restart
+```
+systemctl restart datagov-api.service
+```
+Backend active (running) since Wed 2026-06-24 21:02:10 CST, PID 732824.
+
+### 5. Health Check
+```
+curl http://127.0.0.1:8091/api/v1/health
+→ code: 0, status: "ok"
+```
+Backend health: OK (migrations, postgres, redis all green).
+
+### 6. Drift Direct Health Check
+```
+curl http://127.0.0.1:8082/health
+→ {"status":"ok"}
+```
+Drift service on port 8082: healthy.
+
+### 7. Verification Result
+- [x] DATAGOV_DRIFT_ADDR changed to http://127.0.0.1:8082
+- [x] Backend restarted successfully
+- [x] Backend health endpoint responds (code: 0)
+- [x] Drift service on port 8082 responds (status: ok)
+- [x] No other .env.local lines modified
+- [x] Not committed (manual config change)

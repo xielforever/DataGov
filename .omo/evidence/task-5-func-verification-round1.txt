@@ -1,0 +1,47 @@
+=== Task Orchestration Page Verification - Round 1 ===
+Date: 2026-06-24
+App URL: http://127.0.0.1:5174/?view=task-orchestration
+
+=== VERIFICATION RESULT: FAILED ===
+
+The page layout renders correctly (breadcrumb, sidebar, headers), but orchestration
+data fails to load. The left panel shows "数据加载失败，请稍后重试" error state.
+
+=== ROOT CAUSE ===
+
+The API endpoint `/api/v1/development/orchestrations` returns HTML (Vite index.html
+fallback) instead of JSON. Two gaps exist:
+
+1. MISSING MSW HANDLER: src/mock/handlers.ts has NO handlers for any development
+   orchestration routes (orchestrations, dag-nodes, dag-run-history).
+
+2. MISSING VITE PROXY: vite.config.ts proxies `/api/v1/development/scripts` but
+   NOT `/api/v1/development/orchestrations`, `/api/v1/development/dag-nodes`,
+   or `/api/v1/development/dag-run-history`.
+
+=== WHAT WORKS ===
+
+- Login: admin / DataGov@123 ✓
+- Sidebar navigation: 数据开发 expanded, showing all sub-items ✓
+- Breadcrumb: 数据开发 > 任务编排 ✓
+- Page layout: left panel "编排列表" with error + right panel "选择左侧编排查看 DAG" ✓
+- No console errors or React crashes ✓
+
+=== WHAT DOESN'T WORK ===
+
+- Orchestration list: shows error state (API returns HTML not JSON) ✗
+- Cannot verify 3 orchestrations with Chinese names ✗
+- Cannot verify status badges (运行中/已暂停/已完成) ✗
+- Cannot verify action buttons ✗
+- No DAG visualization (no orchestrations to select) ✗
+
+=== NETWORK EVIDENCE ===
+
+Endpoint: GET /api/v1/development/orchestrations
+HTTP Status: 200
+Content-Type: text/html (expected: application/json)
+Response: Vite dev server HTML fallback (not JSON)
+
+=== SCREENSHOT ===
+
+.omo/evidence/task-orchestration-page.png

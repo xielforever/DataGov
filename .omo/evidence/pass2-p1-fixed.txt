@@ -1,0 +1,49 @@
+=== Codex Pass 2 P1 Fix: Backend Routes + Vite Proxy ===
+Timestamp: 2026-06-25T03:09:53Z
+
+## DELIVERABLES
+
+### 1. Vite Proxy Entries (vite.config.ts)
+Added proxy entries for all 4 modules:
+  - /api/v1/home       → backendTarget
+  - /api/v1/quality    → backendTarget
+  - /api/v1/security   → backendTarget
+  - /api/v1/standard   → backendTarget
+
+### 2. Go Backend Stub Handlers (server.go)
+15 new handlers added, all returning httpx.Success with empty data:
+
+HOME (1):
+  GET /api/v1/home/governance-overview → {"status":"healthy","modules":[]}
+
+QUALITY (5):
+  GET /api/v1/quality/rules       → []
+  GET /api/v1/quality/checks      → []
+  GET /api/v1/quality/reports     → []
+  GET /api/v1/quality/metrics     → []
+  GET /api/v1/quality/monitors    → []
+
+SECURITY (5):
+  GET /api/v1/security/access-control   → []
+  GET /api/v1/security/audit-log        → []
+  GET /api/v1/security/data-mask        → []
+  GET /api/v1/security/security-level   → []
+  GET /api/v1/security/sensitive-scan   → []
+
+STANDARD (4):
+  GET /api/v1/standard/definitions → []
+  GET /api/v1/standard/mapping     → []
+  GET /api/v1/standard/evaluation  → []
+  GET /api/v1/standard/code-manage → []
+
+### 3. Verification Results (curl against Go server port 8091)
+All 15 new endpoints: HTTP 200 ✅
+All existing endpoints unchanged: HTTP 200 (public) / 401 (auth) ✅
+
+### Files Changed
+- vite.config.ts: +20 lines (4 proxy entries)
+- backend/internal/platform/server/server.go: +80 lines (15 handlers + 15 route registrations)
+
+### Build Status
+- Go build: PASS ✅
+- Service restart: PASS ✅ (datagov-api active on port 8091)

@@ -1,0 +1,45 @@
+# Task Fix — CamelCase JSON Tags Verification Round 1
+# Date: 2026-06-24
+# Scope: backend/internal/platform/server/server.go + psql seed data
+
+## Go Build
+- Command: go build -o /tmp/datagov-api ./backend/cmd/datagov-api/
+- Result: SUCCESS (no errors)
+
+## Deployment
+- Binary: /opt/datagov/bin/datagov-api
+- Service: datagov-api.service → active
+
+## Struct Changes (all json tags fixed to camelCase)
+- taskOrchestrationRow: taskCount, avgDuration, lastRun, lastStatus, createdAt, updatedAt
+- taskScheduleRow: orchestrationId, taskCode, taskType, lastRunStatus, nextRunTime, lastRunAt, avgDuration, resourceGroup, scheduleType, taskCount, createdAt, updatedAt
+- taskDagRunRow: orchestrationId, startTime, endTime, duration, triggeredBy, runType, errorMessage, retryCount, maxRetries, tasksTotal, tasksSuccess, tasksFailed, createdAt
+- taskInstanceRow: scheduleId, orchestrationId, dagRunId, taskName, instanceId, bizDate, resourceGroup, startTime, endTime, duration, retryCount, maxRetries, errorMessage, taskOrder, createdAt, updatedAt
+- taskOpsAlertRow: instanceId, lastTriggered, createdAt
+- taskResourceQueueRow: availableSlots, maxSlots, queueType, currentLoad, createdAt, updatedAt
+- taskScheduleTaskRow: scheduleId, taskName, taskType, taskConfig, taskOrder, dependsOn, createdAt
+- taskLogRow: instanceId, loggedAt
+- taskNotificationRow: taskId, createdAt
+
+## Inline Map Changes
+- handleScheduleOverview: total_schedules→totalSchedules, failed_instances→failedInstances
+- handleOpsOverview: total_instances→totalInstances, running→runningInstances, failed→failedInstances, waiting→waitingInstances
+
+## Stopped Status Fix
+- psql: UPDATE task_instances SET status='waiting' WHERE status='stopped' → 1 row affected
+- Double-check: 0 rows remain with status='stopped'
+
+## curl Verification (all pass on port 8091)
+1. GET /development/orchestrations → camelCase fields: taskCount, avgDuration, lastRun, lastStatus, createdAt ✅
+2. GET /development/schedules → camelCase fields: orchestrationId, taskCode, taskType, lastRunStatus, nextRunTime, avgDuration, resourceGroup ✅
+3. GET /development/ops/instances → camelCase fields: taskName, instanceId, bizDate, resourceGroup, startTime, endTime, duration, retryCount, errorMessage ✅
+4. GET /development/orch/dag-runs → camelCase fields: orchestrationId, startTime, endTime, duration, triggeredBy, runType, errorMessage, retryCount, maxRetries, tasksTotal, tasksSuccess, tasksFailed ✅
+5. GET /development/ops/alerts → camelCase fields: instanceId, lastTriggered ✅
+6. GET /development/ops/queues → camelCase fields: availableSlots, maxSlots, queueType, currentLoad ✅
+7. GET /development/schedules/{id}/tasks → camelCase fields: scheduleId, taskName, taskType, taskConfig, taskOrder, dependsOn ✅
+8. GET /development/logs → camelCase fields: instanceId, loggedAt ✅
+9. GET /development/notifications → camelCase fields: taskId ✅
+10. GET /development/schedule-overview → camelCase keys: totalSchedules, failedInstances ✅
+11. GET /development/ops/overview → camelCase keys: totalInstances, runningInstances, failedInstances, waitingInstances ✅
+
+## Verification Result: PASS

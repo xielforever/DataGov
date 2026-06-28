@@ -1,0 +1,147 @@
+================================================================================
+TASK-18: Data Lineage Page - Functional Verification Report (Round 1)
+Date: 2026-06-24 14:02 UTC
+================================================================================
+
+1. BACKEND API VERIFICATION
+================================================================================
+
+Endpoint: POST http://127.0.0.1:8091/api/v1/auth/login
+Result: 200 OK (token obtained)
+Token: IkC5BhRs8yLWP8ukXdT4QrtCIxcT3PS_ry1XUXWjaKM
+
+Endpoint: GET http://127.0.0.1:8091/api/v1/assets/lineage
+Result: 200 OK
+Response Data:
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "center": "dwd_order_detail",
+    "edges": [],                              // No edges (expected per plan)
+    "fields": [
+      { "from": "upstream.order_id",  "logic": "订单 ID",   "status": "normal", "to": "current.order_id" },
+      { "from": "upstream.user_id",   "logic": "买家用户 ID", "status": "normal", "to": "current.user_id" },
+      { "from": "upstream.pay_amount","logic": "实付金额",   "status": "normal", "to": "current.pay_amount" },
+      { "from": "upstream.pay_time",  "logic": "支付时间",   "status": "normal", "to": "current.pay_time" },
+      { "from": "upstream.dt",        "logic": "业务分区日期","status": "normal", "to": "current.dt" }
+    ],
+    "nodes": [
+      {
+        "cnName": "订单明细宽表",
+        "domain": "交易域",
+        "id": "dwd_order_detail",
+        "layer": "DWD",
+        "level": 0,
+        "name": "dwd_order_detail",
+        "owner": "王大",
+        "qualityScore": 97.2,
+        "rows": "850.0M",
+        "updateTime": "2026-04-17 10:20"
+      }
+    ]
+  }
+}
+
+Analysis:
+  - Nodes: 1 node (dwd_order_detail) — correctly returned
+  - Edges: 0 (empty array) — expected per task context (edges out of scope)
+  - Fields: 5 field-level lineage mappings returned
+  - Structure: Valid JSON with correct code/message/data envelope
+
+________________________________________________________________________________
+
+2. FRONTEND PAGE RENDERING VERIFICATION
+================================================================================
+
+Page URL:     http://127.0.0.1:5174/?view=data-lineage
+Page Title:   数据治理开发平台 | DataForge Studio
+Navigation:   sidebar → 数据资产 → [expanded] → 数据血缘
+
+API Call (via MSW mock): GET /api/v1/assets/lineage?center=dwd_order_detail → 200 OK
+
+Page Structure Observed:
+
+  [A] Header / Breadcrumb
+      - Breadcrumb: 数据资产 > 数据血缘
+      - Title: "数据血缘分析 Lineage"
+      - Subtitle: "追溯数据来源与去向，助力影响分析、问题定位与合规审计"
+      - Actions: [导出血缘图] [重新解析当前表]
+
+  [B] Search / Controls
+      - Input: "dwd_order_detail" (pre-populated)
+      - Button: [查询血缘]
+      - Upstream layer buttons: [1层] [2层] [3层] [全部]
+      - Downstream layer buttons: [1层] [2层] [3层] [全部]
+      - View tabs: [表级血缘] [字段血缘] [影响分析]
+
+  [C] Current Node Info
+      - Node name: dwd_order_detail
+      - Layer badge: DWD
+      - Authentication badge: 已认证
+      - Stats: CN: 订单明细宽表 · 850.0M · 负责人：王大
+      - Metrics: 上游表数: 0 | 下游影响: 0 | 血缘链路: 0 | 质量评分: 97.2
+
+  [D] Graph Area (Visualization)
+      - Summary: "共 1 个节点 · 0 条血缘"
+      - Layer legend bar: ODS DWD DWS ADS DIM
+      - Node rendered: dwd_order_detail (DWD layer, centered)
+      - Legend: 直接映射 / 数据转换 / 聚合计算
+      - Tooltip: "💡 点击节点查看详情，hover 边线查看血缘信息"
+
+  [E] Detail Panel (Right / Below Graph)
+      - Layer: DWD
+      - Name: dwd_order_detail / 订单明细宽表
+      - Business Domain: 交易域
+      - Data Volume: 850.0M
+      - Owner: 王大
+      - Quality Score: 97.2
+      - Update Time: 2026-04-17 10:20
+      - Action buttons: [设为中心节点] [查看字段血缘] [影响分析] [查看详情]
+
+________________________________________________________________________________
+
+3. CONSOLE ERRORS
+================================================================================
+Status: ✓ NONE — Zero console errors, zero warnings detected.
+
+________________________________________________________________________________
+
+4. EMPTY EDGES HANDLING
+================================================================================
+The page correctly handles 0 lineage edges (empty array):
+  - Shows "共 1 个节点 · 0 条血缘" (1 node, 0 lineage edges)
+  - Renders the single node in the graph area
+  - Shows no edge lines (no edges to render)
+  - No crash, no infinite loading spinner
+  - No error messages displayed due to empty edges
+  - All controls remain functional
+
+Verdict: ✓ GRACEFUL EMPTY STATE — Page handles empty edges correctly.
+
+________________________________________________________________________________
+
+5. NETWORK VERIFICATION
+================================================================================
+Frontend lineage API call detected:
+  GET http://127.0.0.1:5174/api/v1/assets/lineage?center=dwd_order_detail
+  → Status: 200 OK
+  → Response matches backend data structure (MSW mock)
+
+Backend lineage API call verified:
+  GET http://127.0.0.1:8091/api/v1/assets/lineage
+  → Status: 200 OK
+  → Response matches expected data model
+
+________________________________________________________________________________
+
+6. OVERALL VERDICT
+================================================================================
+┌──────────────────────────────────────────────────────────────────────────────┐
+│  ✓ PASS — Data Lineage page renders correctly.                              │
+│  ✓ Backend API returns valid lineage data (1 node, 0 edges).               │
+│  ✓ Frontend loads and displays the page without errors.                    │
+│  ✓ Empty edges state handled gracefully (no crash, no infinite load).      │
+│  ✓ No console errors or warnings detected.                                 │
+│  ✓ Screenshot saved: task-18-func-verification-round1.png                  │
+└──────────────────────────────────────────────────────────────────────────────┘

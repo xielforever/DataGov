@@ -1,0 +1,17 @@
+         tbl          | cnt 
+----------------------+-----
+ task_dag_runs        |   4
+ task_instances       |   8
+ task_logs            |   6
+ task_notifications   |   2
+ task_ops_alerts      |   4
+ task_orchestrations  |   3
+ task_orch_tasks      |   3
+ task_permissions     |   2
+ task_resource_queues |   3
+ task_schedules       |   7
+ task_schedule_tasks  |   3
+ task_triggers        |   2
+ task_variables       |   2
+(13 rows)
+

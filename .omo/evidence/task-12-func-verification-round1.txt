@@ -1,0 +1,94 @@
+===================================
+= STEP 1: Login
+===================================
+{"code":0,"message":"success","data":{"token":"pfA8nd8LcuoO2vAIOYQWvDXkXrRPEodrpZEI2wWVju0","expiresAt":"2026-06-24T21:08:47Z","user":{"id":"user-admin","username":"admin","realName":"系统管理员","roles":["admin"],"permissions":["ai:assistant:use","ai:observability:read","ai:tools:read","approvals:requests:process","approvals:requests:read","assets:catalog:read","assets:catalog:write","assets:domains:read","assets:domains:write","auth:me","development:scripts:*","development:scripts:publish","development:scripts:read","development:scripts:run","development:scripts:write","metadata:data_sources:*","metadata:data_sources:create","metadata:data_sources:read","metadata:data_sources:status","metadata:data_sources:sync","metadata:data_sources:test","metadata:lineage:read","platform:*","quality:rules:read","quality:rules:write","standards:read","standards:write","system:manage"],"avatar":"","department":"平台管理部","lastLoginAt":"2026-06-24T13:08:47Z"}}}
+
+Extracted token: pfA8nd8LcuoO2vAIOYQWvDXkXrRPEodrpZEI2wWVju0
+
+===================================
+= STEP 2: Provision drift-dev (handshake)
+===================================
+{"code":401,"message":"握手密钥不匹配，请确认与 Drift 侧 trusted_datagov 配置的 handshake_secret 完全一致"}
+
+===================================
+= STEP 2 (fallback): Create drift-dev (manual token)
+===================================
+{"code":400,"message":"endpoint 已被其他实例占用"}
+
+===================================
+= STEP 3: Provision drift-ap1 (handshake)
+===================================
+{"code":401,"message":"握手密钥不匹配，请确认与 Drift 侧 trusted_datagov 配置的 handshake_secret 完全一致"}
+
+===================================
+= STEP: List existing instances
+===================================
+{"code":0,"message":"success","data":[{"id":"drift-dev","name":"默认 Drift 实例（dev）","endpoint":"http://127.0.0.1:8082","tags":{"env":"dev"},"status":"unknown","description":"启动时由 DriftConfig 环境变量自动灌入；可在数据面集成页管理。"}]}
+
+===================================
+= Delete existing drift-dev
+===================================
+{"code":0,"message":"success","data":{"id":"drift-dev"}}
+
+===================================
+= CREATE drift-dev (manual token)
+===================================
+{"code":0,"message":"success","data":{"id":"drift_0xUgzUHYo3WavQ3E9FowYQ","name":"drift-dev","endpoint":"http://127.0.0.1:8082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= CREATE drift-ap1 (manual token)
+===================================
+{"code":400,"message":"endpoint 已被其他实例占用"}
+
+===================================
+= Delete drift-dev to free endpoint
+===================================
+{"code":0,"message":"success","data":{"id":"drift_0xUgzUHYo3WavQ3E9FowYQ"}}
+
+===================================
+= CREATE drift-ap1 (manual token)
+===================================
+{"code":0,"message":"success","data":{"id":"drift_O4098DRAUQ9Jux4eci-h3g","name":"drift-ap1","endpoint":"http://127.0.0.1:8082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= UPDATE drift-ap1: temp endpoint
+===================================
+{"code":0,"message":"success","data":{"id":"drift_O4098DRAUQ9Jux4eci-h3g","name":"drift-ap1","endpoint":"http://127.0.0.1:18082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= CREATE drift-dev (manual token)
+===================================
+{"code":0,"message":"success","data":{"id":"drift_k2C9vUmBETfEm2Zdu2uJgw","name":"drift-dev","endpoint":"http://127.0.0.1:8082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= UPDATE drift-ap1: restore endpoint
+===================================
+{"code":400,"message":"endpoint 已被其他实例占用"}
+
+===================================
+= Delete drift-dev
+===================================
+{"code":0,"message":"success","data":{"id":"drift_k2C9vUmBETfEm2Zdu2uJgw"}}
+
+===================================
+= Restore drift-ap1 to :8082
+===================================
+{"code":0,"message":"success","data":{"id":"drift_O4098DRAUQ9Jux4eci-h3g","name":"drift-ap1","endpoint":"http://127.0.0.1:8082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= CREATE drift-dev via localhost
+===================================
+{"code":0,"message":"success","data":{"id":"drift_7mUPz8xCAKcHxSfbMCmG8Q","name":"drift-dev","endpoint":"http://localhost:8082","tags":null,"status":"unknown","description":""}}
+
+===================================
+= STEP 4: List all drift instances
+===================================
+{"code":0,"message":"success","data":[{"id":"drift_O4098DRAUQ9Jux4eci-h3g","name":"drift-ap1","endpoint":"http://127.0.0.1:8082","tags":null,"status":"unknown","description":""},{"id":"drift_7mUPz8xCAKcHxSfbMCmG8Q","name":"drift-dev","endpoint":"http://localhost:8082","tags":null,"status":"unknown","description":""}]}
+
+
+===================================
+= SUMMARY
+===================================
+Instances count: 2
+Instance 1: drift_O4098DRAUQ9Jux4eci-h3g http://127.0.0.1:8082
+Instance 2: drift_7mUPz8xCAKcHxSfbMCmG8Q http://localhost:8082

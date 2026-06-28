@@ -1,0 +1,117 @@
+======================================================================
+Task-Ops 功能验证 (verification-round1)
+Timestamp: 2026-06-24T22:57:00+08:00
+======================================================================
+
+测试目标:
+  验证 rerun/stop API 返回完整实例对象，页面不因 "Cannot read properties
+  of undefined" 而崩溃。
+
+测试环境:
+  - 前端: Vite dev server @ http://127.0.0.1:5174/
+  - 后端: Go stdlib server @ http://127.0.0.1:8080
+  - 数据库: PostgreSQL 127.0.0.1:5432/datagov
+  - 浏览器: Chromium headless, 1440x900 viewport
+
+======================================================================
+修复内容 (before verification):
+======================================================================
+
+1. 前端 TaskOps.tsx — 添加 "stopped" 状态支持
+   问题: statusConfig 缺少 "stopped" 键，Go 后端的 stop handler 返回
+         status="stopped"，导致 statusConfig[instance.status].border
+         访问 undefined.border → React 崩溃 → 整个 #root 清空
+   修复: InstanceStatus 类型添加 "stopped"
+         statusConfig 添加 stopped 配置项 (label="已终止", orange)
+
+2. 后端 server.go — stop handler 已返回完整 taskInstanceRow
+   (所有字段通过 JSON tags 映射，前端需要的 13 个字段均存在)
+
+3. 后端 server.go — rerun handler 已返回完整 taskInstanceRow
+   (retryCount 重置为 0, duration 为 0, errorMessage 清空)
+
+======================================================================
+验证结果 (6/6 PASSED):
+======================================================================
+
+✅ 1. Login & Auth
+   登录成功，主布局加载 (sidebar + navigation)
+   认证: admin / DataGov@123
+
+✅ 2. Navigate to task-ops
+   通过 sidebar: 数据开发 → 任务运维
+   页面正确渲染: KPI 卡片、实例列表、状态筛选、告警区
+   实例列表显示: 10 个实例，状态包含 success/waiting/failed/running/stopped
+   所有状态徽章正常显示 (包括新增的 "已终止" 橙色徽章)
+
+✅ 3. Screenshot 1 — Full Instance List
+   task-7d-screenshot1-instance-list.png (332,500 bytes)
+   内容: 完整页面，KPI + 实例列表 + 侧边栏 + 状态筛选
+
+✅ 4. Rerun 操作
+   找到 1 个 重跑 按钮 (inst-test-fail, status=failed)
+   点击后: 实例 status 变为 waiting, 页面无崩溃
+   后端返回完整 taskInstanceRow (13 个字段均存在)
+   无新增 console 错误
+
+✅ 5. Screenshot 2 — After Rerun
+   task-7d-screenshot2-after-rerun.png (326,587 bytes)
+   内容: rerun 后页面状态，实例更新正常
+
+✅ 6. Stop 操作
+   找到 1 个 终止 按钮 (inst-test-run, status=running)
+   点击后: 实例 status 变为 stopped, 显示 "已终止" 徽章
+   后端返回完整 taskInstanceRow (13 个字段均存在)
+   页面无崩溃，无 console 错误
+
+✅ 7. Screenshot 3 — After Stop
+   task-7d-screenshot3-after-stop.png (325,208 bytes)
+   内容: stop 后页面状态，实例状态变为已终止
+
+✅ 8. Alerts Panel
+   找到 6 个 "告警" 文本元素，告警面板正常渲染
+
+✅ 9. Console Errors
+   ZERO console errors throughout the entire test session
+   (之前的 GovernanceHome API 错误不再出现)
+
+======================================================================
+已知问题 (非本次验证范围):
+======================================================================
+
+1. 任务运维概览 (overview) 字段不匹配:
+   前端期望: todayInstances, delayedInstances, avgRecoveryMinutes, queuePressure
+   后端返回: totalInstances, waitingInstances
+   影响: "队列压力" 显示 "undefined%", "平均恢复" 缺少数值
+
+2. Mock 插件路径过期:
+   src/mock/plugin.ts 使用旧路径 /api/v1/development/task-ops-*
+   前端已改用 /development/ops/* (由 Go 后端处理)
+   建议更新 mock 路径以匹配新路由 (task-7e)
+
+======================================================================
+API 验证 (直接 curl 测试):
+======================================================================
+
+Rerun API (POST /api/v1/development/ops/instances/{id}/rerun):
+  返回: { code: 0, data: { id, scheduleId, orchestrationId, dagRunId,
+    name, taskName, instanceId, bizDate, status, type, priority,
+    owner, resourceGroup, startTime, endTime, duration, retryCount,
+    maxRetries, errorMessage, output, taskOrder, createdAt, updatedAt } }
+  状态变更: "stopped"/"failed" → "waiting"
+  retryCount 重置为 0, duration 重置为 0, errorMessage 清空
+
+Stop API (POST /api/v1/development/ops/instances/{id}/stop):
+  返回: 同上完整结构
+  状态变更: "running" → "stopped"
+  errorMessage 设置为 "用户手动终止"
+
+======================================================================
+结论: ✅ ALL TESTS PASSED
+Rerun/Stop 操作正确返回完整实例对象，页面无崩溃。
+======================================================================
+
+🖼️ Screenshots:
+  - screenshot1: .omo/evidence/task-7d-screenshot1-instance-list.png
+  - screenshot2: .omo/evidence/task-7d-screenshot2-after-rerun.png
+  - screenshot3: .omo/evidence/task-7d-screenshot3-after-stop.png

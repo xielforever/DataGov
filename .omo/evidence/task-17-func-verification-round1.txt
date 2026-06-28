@@ -1,0 +1,66 @@
+================================================================================
+TASK-17: Script Lifecycle Verification Round 1
+Date: 2026-06-24 13:37 UTC
+================================================================================
+
+--- STEP 1: LOGIN ---
+POST /api/v1/auth/login
+Body: {"username":"admin","password":"DataGov@123"}
+{"code":0,"message":"success","data":{"token":"pJGJvJ53SKTWSUDGdD99KAJgv1K_pWvbqNmjFq9UAsw","expiresAt":"2026-06-24T21:37:56Z","user":{"id":"user-admin","username":"admin","realName":"系统管理员","roles":["admin"],"permissions":["ai:assistant:use","ai:observability:read","ai:tools:read","approvals:requests:process","approvals:requests:read","assets:catalog:read","assets:catalog:write","assets:domains:read","assets:domains:write","auth:me","development:scripts:*","development:scripts:publish","development:scripts:read","development:scripts:run","development:scripts:write","metadata:data_sources:*","metadata:data_sources:create","metadata:data_sources:read","metadata:data_sources:status","metadata:data_sources:sync","metadata:data_sources:test","metadata:lineage:read","platform:*","quality:rules:read","quality:rules:write","standards:read","standards:write","system:manage"],"avatar":"","department":"平台管理部","lastLoginAt":"2026-06-24T13:37:56Z"}}}
+
+
+--- STEP 2: LIST INITIAL SCRIPTS ---
+{"code":0,"message":"success","data":[{"id":"folder-sample-development","name":"样例脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:30:42"},{"id":"folder_biP0dHJ26LWsHMMQPDsTeg","name":"生产脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:13:04"},{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE active = true AND role = 'admin'","status":"approving","version":3,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:37:36"},{"id":"script_mMpQfGWtWuP-1ozZky5Qvw","name":"MySQL测试脚本","type":"sql","dialect":"mysql","parentId":null,"content":"SELECT * FROM information_schema.tables LIMIT 10","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:03"},{"id":"script_zzaFpZdA0AtKy0s110zn5g","name":"订单统计报表","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT COUNT(*), SUM(amount) FROM orders WHERE status = 'completed'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:02"},{"id":"script-sample-order-detail","name":"sample_order_detail_query","type":"sql","scriptType":"postgresql-sql","editorLanguage":"sql","dialect":"postgresql","parentId":"folder-sample-development","content":"-- PostgreSQL 样例查询：订单明细\nSELECT\n  order_id,\n  user_id,\n  product_id,\n  amount,\n  order_time\nFROM dwd.dwd_order_detail\nORDER BY order_time DESC\nLIMIT 20;","status":"draft","version":1,"dataSourceId":"ds-sample-postgresql","updateTime":"2026-06-24 13:30:42"}]}
+
+
+
+--- STEP 3: EDIT SCRIPT 1 (LIMIT 100) ---
+PUT /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w
+Body: {"content":"SELECT * FROM users WHERE active = true LIMIT 100"}
+{"code":0,"message":"success","data":{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE active = true LIMIT 100","status":"approving","version":4,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:38:04"}}
+
+
+
+--- STEP 4: PUBLISH SCRIPT 1 (FIRST) ---
+POST /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w/publish
+{"code":0,"message":"success","data":{"success":true,"approvalId":"approval_cg79qjZXPmvku2iq3I74wQ","message":"Submitted to approval flow"}}
+
+
+
+--- STEP 5: RUN SCRIPT 1 ---
+POST /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w/run
+{"code":500,"message":"脚本服务异常"}
+
+
+
+--- STEP 6: EDIT SCRIPT 1 AGAIN (admin filter) ---
+PUT /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w
+Body: {"content":"SELECT * FROM users WHERE active = true AND role = 'admin'"}
+{"code":0,"message":"success","data":{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE active = true AND role = 'admin'","status":"approving","version":5,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:38:13"}}
+
+
+
+--- STEP 7: PUBLISH SCRIPT 1 AGAIN (SECOND) ---
+POST /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w/publish
+{"code":0,"message":"success","data":{"success":true,"approvalId":"approval_Om_dPxCpI-a3XQTP4CByXw","message":"Submitted to approval flow"}}
+
+
+
+--- STEP 8: VERSION HISTORY ---
+GET /api/v1/development/scripts/script_2E_hRdtUEzshipupy4Wb0w/versions
+{"code":0,"message":"success","data":[{"id":"ver_EFFi_y1KRENanbjDbHDFyw","scriptId":"script_2E_hRdtUEzshipupy4Wb0w","version":5,"content":"SELECT * FROM users WHERE active = true AND role = 'admin'","createTime":"2026-06-24 13:38:13","creator":"admin","comment":"保存脚本"},{"id":"ver_85YcI9mmVnUmAG0oK8YgBQ","scriptId":"script_2E_hRdtUEzshipupy4Wb0w","version":4,"content":"SELECT * FROM users WHERE active = true LIMIT 100","createTime":"2026-06-24 13:38:04","creator":"admin","comment":"保存脚本"},{"id":"ver_Es8sew7td8sxe9gGYBaGfg","scriptId":"script_2E_hRdtUEzshipupy4Wb0w","version":3,"content":"SELECT * FROM users WHERE active = true AND role = 'admin'","createTime":"2026-06-24 13:37:32","creator":"admin","comment":"保存脚本"},{"id":"ver_pR28HCHlXnmAtMw1cZs9jw","scriptId":"script_2E_hRdtUEzshipupy4Wb0w","version":2,"content":"SELECT * FROM users WHERE active = true LIMIT 100","createTime":"2026-06-24 13:37:00","creator":"admin","comment":"保存脚本"},{"id":"ver_wL0DNKDIhhhae5-iuB1w9A","scriptId":"script_2E_hRdtUEzshipupy4Wb0w","version":1,"content":"SELECT * FROM users WHERE created_at \u003e NOW() - INTERVAL '7 days'","createTime":"2026-06-24 13:13:01","creator":"admin","comment":"Initial version"}]}
+
+
+
+--- STEP 9: RUN SCRIPT 2 ---
+POST /api/v1/development/scripts/script_zzaFpZdA0AtKy0s110zn5g/run
+{"code":500,"message":"脚本服务异常"}
+
+
+
+--- FINAL STATE: SCRIPTS LIST ---
+{"code":0,"message":"success","data":[{"id":"folder-sample-development","name":"样例脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:30:42"},{"id":"folder_biP0dHJ26LWsHMMQPDsTeg","name":"生产脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:13:04"},{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE active = true AND role = 'admin'","status":"approving","version":5,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:38:13"},{"id":"script_mMpQfGWtWuP-1ozZky5Qvw","name":"MySQL测试脚本","type":"sql","dialect":"mysql","parentId":null,"content":"SELECT * FROM information_schema.tables LIMIT 10","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:03"},{"id":"script_zzaFpZdA0AtKy0s110zn5g","name":"订单统计报表","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT COUNT(*), SUM(amount) FROM orders WHERE status = 'completed'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:02"},{"id":"script-sample-order-detail","name":"sample_order_detail_query","type":"sql","scriptType":"postgresql-sql","editorLanguage":"sql","dialect":"postgresql","parentId":"folder-sample-development","content":"-- PostgreSQL 样例查询：订单明细\nSELECT\n  order_id,\n  user_id,\n  product_id,\n  amount,\n  order_time\nFROM dwd.dwd_order_detail\nORDER BY order_time DESC\nLIMIT 20;","status":"draft","version":1,"dataSourceId":"ds-sample-postgresql","updateTime":"2026-06-24 13:30:42"}]}
+
+
+
+--- END OF EVIDENCE ---

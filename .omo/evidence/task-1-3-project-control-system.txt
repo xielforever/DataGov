@@ -1,0 +1,19 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6b391a3..4be4ba1 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -63,9 +63,13 @@ jobs:
+       - name: Install dependencies
+         run: npm ci
+ 
++      - name: TypeScript type check
++        continue-on-error: true # TODO: remove after fixing 343 pre-existing TS errors
++        run: npx tsc --noEmit
++
+   e2e-tests:
+     name: E2E tests
+-    if: github.event_name == 'workflow_dispatch'
++    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main')
+     runs-on: ubuntu-latest
+     services:
+       postgres:

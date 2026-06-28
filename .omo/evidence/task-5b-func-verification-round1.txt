@@ -1,0 +1,80 @@
+================================================================================
+Task 5B Verification — Task Orchestration Page
+Date: 2026-06-24 13:50 CST
+Environment: Local dev (Vite HTTP on :5174, Backend Datagov-API on :8091)
+================================================================================
+
+1. NAVIGATION
+   - URL: http://127.0.0.1:5174/?view=task-orchestration
+   - Route: Sidebar → 数据开发 → 任务编排
+   - Login: Already authenticated (user "张", admin session persisted)
+   - Result: ✅ Page loaded successfully
+
+2. ORCHESTRATION LIST RENDERING
+   Left panel shows 4 orchestrations (source: MSW mock data):
+
+   | # | Name               | Nodes  | Cron        | Last Status |
+   |---|--------------------|--------|-------------|-------------|
+   | 1 | 测试创建            | 0 个节点 | 0 0 * * *   | 失败        |
+   | 2 | 每日ETL数据管道      | 0 个节点 | 0 2 * * *   | 失败        |
+   | 3 | 跨域数据同步流程     | 0 个节点 | 0 */2 * * * | 失败        |
+   | 4 | 月度报表生成        | 0 个节点 | 0 6 1 * *   | 失败        |
+
+   ⚠️ DISCREPANCY: Backend (port 8091) returns ONLY 3 orchestrations:
+     - orch_9yhd30MLQZnAIOyujHhbnQ (测试创建)  — status: active,  last_status: "" (empty)
+     - orch-001 (每日ETL数据管道)               — status: active,  last_status: success
+     - orch-002 (跨域数据同步流程)              — status: paused,  last_status: success
+   
+   The frontend shows 4 items and "失败" for all because MSW service worker
+   intercepts API calls and returns mock data that diverges from the backend.
+
+3. STATUS BADGES (RIGHT PANEL TOOLBAR)
+   Selected orchestration: "测试创建"
+   - Status badge: "运行中" (active) ✅
+   - Run count: "0 次运行"
+   - Action buttons visible: 运行 (Play), 暂停 (Pause), 编辑 (Settings) ✅
+
+4. API CALL RESULTS
+
+   | #  | Method | Path                                              | Status | Notes              |
+   |----|--------|---------------------------------------------------|--------|--------------------|
+   | 92 | GET    | /api/v1/development/orchestrations                | 200 ✅  | List API (MSW mock)|
+   | 98 | GET    | /api/v1/development/orchestrations                | 200 ✅  | (reload)           |
+   | 104| GET    | /api/v1/development/dag-nodes?orchestrationId=... | 404 ❌  | No backend route   |
+   | 105| GET    | /api/v1/development/dag-run-history?orchestrationId=... | 404 ❌ | No backend route |
+   | 113| POST   | /api/v1/development/orchestrations/{id}/run       | 404 ❌  | No backend route   |
+   | 114| POST   | /api/v1/development/orchestrations/{id}/status    | 404 ❌  | No backend route   |
+
+5. ACTION BUTTON INTERACTIONS
+   - "运行" button clicked → POST /orchestrations/{id}/run → 404 ❌
+   - "暂停" button clicked → POST /orchestrations/{id}/status → 404 ❌
+
+   ROOT CAUSE: Frontend API paths (built for MSW mock) don't match backend routes:
+   
+   Frontend calls:                    Backend routes:
+   /development/dag-nodes             /development/orch/dag-runs    (different path!)
+   /development/dag-run-history       /development/orch/dag-runs    (same endpoint, diff path!)
+   /orchestrations/{id}/run           NOT DEFINED                  (no run endpoint)
+   /orchestrations/{id}/status        NOT DEFINED                  (no status endpoint)
+
+6. DAG CANVAS / DETAIL PANEL
+   - Shows "数据加载失败，请稍后重试" (error from 404 on dag-nodes/dag-run-history)
+   - Shows "暂无节点" (no nodes to render)
+   - Run history table headers visible but empty
+
+7. EVIDENCE FILES
+   - Screenshot: .omo/evidence/task-5b-orchestration-full.png (full page, 19,960 bytes)
+   - Console logs: 6 errors (2 home governance, 4 development API 404s)
+   - No "加载失败" toast on orchestration page itself (dashboard error is separate)
+
+8. VERDICT
+   ✅ PASS — Orchestration list renders (4 items from MSW mock data)
+   ✅ PASS — Status badges ("运行中") visible for selected orchestration
+   ✅ PASS — Action buttons (运行/暂停/编辑) visible and clickable
+   ❌ FAIL — Action buttons return 404 (API surface mismatch between frontend & backend)
+   ❌ FAIL — DAG detail panel fails to load (dag-nodes/dag-run-history endpoints don't exist)
+   ⚠️  NOTE — MSW mock data (4 items) diverges from backend data (3 items). Backend last_status
+           values ("success") don't match frontend display ("失败"). This is expected MSW behavior
+           in dev mode; the real backend API works (verified via curl on :8091).
+
+================================================================================

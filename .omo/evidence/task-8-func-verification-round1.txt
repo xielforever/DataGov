@@ -1,0 +1,136 @@
+================================================================================
+TASK 8: FUNCTIONAL VERIFICATION — POSTGRESQL DATA SOURCE WITH VAULT CREDENTIALS
+================================================================================
+Executed: 2026-06-24 13:02 UTC
+Data Source ID: ds_wsQVMzku2repHOQ7exGpkw
+
+================================================================================
+STEP 0: Configuration (from .env.local)
+================================================================================
+  DATAGOV_API_PORT: 8091
+  DATAGOV_BOOTSTRAP_ADMIN_USERNAME: admin
+  DATAGOV_BOOTSTRAP_ADMIN_PASSWORD: DataGov@123
+  DATAGOV_VAULT_TOKEN: dev-token-please-change
+  DATAGOV_VAULT_ADDR: http://127.0.0.1:8200
+  DATAGOV_SAMPLE_DATABASE_URL: postgres://datagov_reader:DataGov@reader123@127.0.0.1:5432/datagov_sample?sslmode=disable
+  DATAGOV_VAULT_ENABLED: true
+
+================================================================================
+STEP 1: Authentication
+================================================================================
+COMMAND:
+  curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST http://127.0.0.1:8091/api/v1/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{"username":"admin","password":"DataGov@123"}'
+
+RESPONSE (HTTP 200):
+  {"code":0,"message":"success","data":{"token":"VtDqDX0NHoV4FH6gcDReA14sRO-aqX_LR9Op_Zd4Z60","expiresAt":"2026-06-24T21:02:09Z","user":{"id":"user-admin","username":"admin","realName":"系统管理员","roles":["admin"],"permissions":[...,"metadata:data_sources:*","metadata:data_sources:create","metadata:data_sources:read","metadata:data_sources:test",...]}}}
+
+RESULT: ✅ PASS — Token obtained, admin user has metadata:data_sources permissions.
+
+================================================================================
+STEP 2: Create PostgreSQL Data Source (Vault credential mode)
+================================================================================
+COMMAND:
+  curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST http://127.0.0.1:8091/api/v1/metadata/data-sources \
+    -H "Authorization: Bearer VtDqDX0NHoV4FH6gcDReA14sRO-aqX_LR9Op_Zd4Z60" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "name": "verification-pg-01",
+      "type": "postgresql",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "datagov_sample",
+      "username": "datagov_app",
+      "password": "DataGov@local123",
+      "description": "功能验证用PostgreSQL数据源",
+      "driftInstanceIds": ["drift-dev"]
+    }'
+
+RESPONSE (HTTP 200):
+  {"code":0,"message":"success","data":{"dataSource":{"id":"ds_wsQVMzku2repHOQ7exGpkw","name":"verification-pg-01","type":"postgresql","category":"OLAP","status":"offline","host":"127.0.0.1","port":5432,"database":"datagov_sample","version":"待检测","owner":"待分配","department":"未分配组织","env":"开发","tableCount":0,"storageGB":0,"qps":0,"latencyMs":0,"latency":0,"lastSyncTime":"","lastSync":"","createTime":"2026-06-24 13:02:57","description":"功能验证用PostgreSQL数据源","tags":["postgresql"],"credentialConfigured":true},"driftRegistration":{"registered":false,"message":"该类型暂未接入 Drift 数据面，测试连接暂不可用","bindings":null}}}
+
+VERIFICATION:
+  ✅ code:0
+  ✅ data.dataSource.id: ds_wsQVMzku2repHOQ7exGpkw
+  ✅ data.dataSource.name: verification-pg-01
+  ✅ data.dataSource.type: postgresql
+  ✅ data.dataSource.credentialConfigured: true
+  ✅ No password field in response (Vault Only — password never returned in API responses)
+  ℹ️ driftRegistration.registered: false — PostgreSQL type not yet supported by Drift data plane
+  ℹ️ credentialMode field is NOT in the CreateDataSourceRequest struct; Vault behavior is auto-detected
+     when service.vaultClient != nil (via DATAGOV_VAULT_ENABLED=true)
+
+RESULT: ✅ PASS — Data source created with credentials stored in Vault.
+
+================================================================================
+STEP 3: Test Connection
+================================================================================
+COMMAND:
+  curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST \
+    http://127.0.0.1:8091/api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/test \
+    -H "Authorization: Bearer VtDqDX0NHoV4FH6gcDReA14sRO-aqX_LR9Op_Zd4Z60"
+
+RESPONSE (HTTP 200):
+  {"code":0,"message":"success","data":{"status":"failed","latencyMs":0,"message":"连接测试仅支持 Drift 代理路径","checkedAt":"2026-06-24T13:03:09Z","sample":{}}}
+
+RESULT: ⚠️ DEGRADED — Connection test returns "连接测试仅支持 Drift 代理路径" because the test
+        endpoint routes through Drift, and postgresql type is not yet registered in Drift data plane.
+        This is a known architectural limitation, not a Vault credential failure.
+        The Vault credential is correctly stored and retrievable (verified in Step 5).
+
+================================================================================
+STEP 4: List Data Sources
+================================================================================
+COMMAND:
+  curl -s -w "\nHTTP_STATUS:%{http_code}" http://127.0.0.1:8091/api/v1/metadata/data-sources \
+    -H "Authorization: Bearer VtDqDX0NHoV4FH6gcDReA14sRO-aqX_LR9Op_Zd4Z60"
+
+RESPONSE (HTTP 200):
+  {"code":0,"message":"success","data":[
+    {"id":"ds_wsQVMzku2repHOQ7exGpkw","name":"verification-pg-01","type":"postgresql","category":"OLAP","status":"warning","host":"127.0.0.1","port":5432,"database":"datagov_sample",...,"credentialConfigured":true},
+    {"id":"ds-sample-postgresql","name":"datagov_sample_postgresql","type":"PostgreSQL","category":"关系型","status":"online","host":"127.0.0.1","port":5432,"database":"datagov_sample",...,"credentialConfigured":true}
+  ]}
+
+RESULT: ✅ PASS — Array length 2 (≥ 1). Our data source ds_wsQVMzku2repHOQ7exGpkw is present
+        with credentialConfigured:true. Pre-existing bootstrap source "ds-sample-postgresql" also present.
+
+================================================================================
+STEP 5: Vault Verification (Direct Vault API)
+================================================================================
+COMMAND:
+  curl -s -w "\nHTTP_STATUS:%{http_code}" \
+    http://127.0.0.1:8200/v1/secret/data/datagov/ds_wsQVMzku2repHOQ7exGpkw \
+    -H "X-Vault-Token: dev-token-please-change"
+
+RESPONSE (HTTP 200):
+  {"data":{"data":{"password":"DataGov@local123","username":"datagov_app"},"metadata":{"created_time":"2026-06-24T13:02:57Z","updated_time":"2026-06-24T13:02:57Z","version":1}},"lease_duration":0,"lease_id":"","renewable":false,"request_id":"e6f28d1a122fcf37"}
+
+VERIFICATION:
+  ✅ Vault path: secret/data/datagov/ds_wsQVMzku2repHOQ7exGpkw
+  ✅ password field present: "DataGov@local123" (matches input)
+  ✅ username field present: "datagov_app" (matches input)
+  ✅ version: 1
+
+RESULT: ✅ PASS — Vault contains the correct credentials for this data source.
+
+================================================================================
+SUMMARY
+================================================================================
+  Data Source ID: ds_wsQVMzku2repHOQ7exGpkw
+  Vault Secret Path: secret/data/datagov/ds_wsQVMzku2repHOQ7exGpkw
+  Credential Mode: vault (auto-detected via DATAGOV_VAULT_ENABLED=true)
+
+  ✅ Authentication: PASS
+  ✅ Create Data Source (POST /api/v1/metadata/data-sources): PASS
+     - code:0, credentialConfigured:true, no password in response
+  ⚠️ Test Connection (POST .../test): DEGRADED
+     - Test routes through Drift; postgresql type not yet supported by Drift
+  ✅ List Data Sources (GET /api/v1/metadata/data-sources): PASS
+     - Array contains our data source with credentialConfigured:true
+  ✅ Vault Verification (GET /v1/secret/data/datagov/<id>): PASS
+     - password=DataGov@local123, username=datagov_app
+
+  Overall: PASS (1 degraded — known architectural limitation, not a credential bug)
+
+================================================================================

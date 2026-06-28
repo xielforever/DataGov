@@ -1,0 +1,84 @@
+=== Task: Fix ops instance rerun/stop handlers to return FULL instance objects ===
+Date: 2026-06-24 22:40 UTC
+
+=== Changes Made ===
+File: /data/DataGov/backend/internal/platform/server/server.go
+
+1. handleRerunInstance (line ~817): After UPDATE, added SELECT query returning full
+   taskInstanceRow with all 23 fields instead of stripped-down {id, status}.
+2. handleStopInstance (line ~832): Same fix — returns full 23-field taskInstanceRow.
+
+=== Build & Deploy ===
+- go build succeeded at 22:39
+- binary deployed to /opt/datagov/bin/datagov-api
+- systemctl restart datagov-api — service active on port 8091
+
+=== Verification: POST /development/ops/instances/inst-002/rerun ===
+Response:
+{
+    "code": 0,
+    "message": "success",
+    "data": {
+        "id": "inst-002",
+        "scheduleId": "sched-002",
+        "orchestrationId": "orch-001",
+        "dagRunId": "dagrun-001",
+        "name": "DWD数据清洗_20260624",
+        "taskName": "DWD数据清洗",
+        "instanceId": "inst-002",
+        "bizDate": "2026-06-24",
+        "status": "waiting",
+        "type": "compute",
+        "priority": "high",
+        "owner": "张三",
+        "resourceGroup": "default",
+        "startTime": null,
+        "endTime": null,
+        "duration": 0,
+        "retryCount": 0,
+        "maxRetries": 3,
+        "errorMessage": "",
+        "output": "",
+        "taskOrder": 2,
+        "createdAt": "2026-06-24T21:09:19.085833+08:00",
+        "updatedAt": "2026-06-24T22:40:24.518297+08:00"
+    }
+}
+Total fields: 23 ✓
+
+=== Verification: POST /development/ops/instances/inst-001/stop ===
+Response:
+{
+    "code": 0,
+    "message": "success",
+    "data": {
+        "id": "inst-001",
+        "scheduleId": "sched-001",
+        "orchestrationId": "orch-001",
+        "dagRunId": "dagrun-001",
+        "name": "ODS增量抽取_20260624",
+        "taskName": "ODS增量抽取",
+        "instanceId": "inst-001",
+        "bizDate": "2026-06-24",
+        "status": "stopped",
+        "type": "sync",
+        "priority": "high",
+        "owner": "张三",
+        "resourceGroup": "default",
+        "startTime": null,
+        "endTime": "2026-06-24T22:40:33.128682+08:00",
+        "duration": 0,
+        "retryCount": 0,
+        "maxRetries": 3,
+        "errorMessage": "",
+        "output": "",
+        "taskOrder": 1,
+        "createdAt": "2026-06-24T21:09:19.085833+08:00",
+        "updatedAt": "2026-06-24T22:40:33.128682+08:00"
+    }
+}
+Total fields: 23 ✓
+
+=== Result ===
+Both handleRerunInstance and handleStopInstance now return complete taskInstanceRow
+JSON with all fields. No stripped-down {id, status} objects.

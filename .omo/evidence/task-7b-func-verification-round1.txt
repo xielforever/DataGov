@@ -1,0 +1,124 @@
+================================================================================
+TaskOps 功能验证 — Round 1
+时间: 2026-06-24 22:24 CST
+URL: http://127.0.0.1:5174/?view=task-ops
+浏览器: Playwright Headless Chromium
+================================================================================
+
+一、验证结论: 页面渲染崩溃 (FAIL)
+
+TaskOps 组件在渲染阶段抛出 TypeError 异常，导致页面白屏，无法展示任何实例列表、告警面板或操作按钮。
+
+二、崩溃详情
+
+错误类型: TypeError
+错误信息: Cannot read properties of undefined (reading 'border')
+错误位置: TaskOps.tsx:361 (编译后)
+堆栈: 
+  at Array.map → TaskOps → renderWithHooks → updateFunctionComponent → beginWork
+
+三、根因分析
+
+根因 1: 后端返回的 status 值前端不支持 (CRITICAL)
+
+后端 GET /api/v1/development/ops/instances 返回 8 条实例，其中 inst-001 的
+status 字段值为 "stopped"。
+
+但前端 statusConfig 只定义了以下 5 个状态:
+  - "success"  → 成功
+  - "running"  → 运行中
+  - "failed"   → 失败
+  - "waiting"  → 等待
+  - "delayed"  → 延迟
+
+缺少 "stopped" (终止/已停止) 状态的处理。
+
+代码: TaskOps.tsx:314
+  const status = statusConfig[instance.status];  // statusConfig["stopped"] = undefined
+
+代码: TaskOps.tsx:321
+  ${selected ? "border-cyan-500/60" : status.border}  // TypeError: undefined.border
+
+根因 2: 前端/后端字段命名不兼容
+
+后端 API 返回 snake_case 字段名:
+  - task_name, biz_date, instance_id, resource_group
+  - started_at, finished_at, duration_ms, retry_count
+  - error_message
+
+前端 TaskInstance 接口期望 camelCase:
+  - taskName, bizDate, instanceId, resourceGroup
+  - startTime, endTime, duration, retryCount
+  - errorMessage
+
+只有 id, status, priority, owner 字段命名一致。
+
+即使修复根因 1，所有其他字段仍显示为空/undefined。
+
+根因 3: MSW handler 路径与 API 调用不匹配 (MISMATCH)
+
+MSW handlers (src/mock/handlers.ts):
+  GET /api/v1/development/task-ops-instances
+  GET /api/v1/development/task-ops-alerts
+
+API 服务调用 (src/services/api.ts):
+  GET /api/v1/development/ops/instances
+  GET /api/v1/development/ops/alerts
+
+MSW 不会拦截这些请求 → 请求直达 Go 后端。
+
+四、后端 API 响应数据 (已验证)
+
+4.1 实例列表 (8 条):
+  inst-001: ODS增量抽取    | status: stopped  | priority: high   | 张三
+  inst-002: DWD数据清洗     | status: success  | priority: high   | 张三
+  inst-003: DWS汇总计算     | status: success  | priority: high   | 赵六
+  inst-004: ODS增量抽取_重跑 | status: running  | priority: high   | 张三
+  inst-005: 营收数据聚合     | status: failed   | priority: high   | 王五
+  inst-006: PDF报表生成     | status: failed   | priority: medium | 王五
+  inst-007: MySQL实时同步   | status: waiting  | priority: medium | 李四
+  inst-008: 数据质量巡检     | status: success  | priority: low    | 刘七
+
+4.2 告警列表 (4 条):
+  alert-001: 运行超时告警       | severity: critical | enabled  | wechat,phone
+  alert-002: 任务失败告警       | severity: critical | enabled  | wechat,phone
+  alert-003: 资源队列拥堵告警   | severity: warning  | enabled  | wechat
+  alert-004: 上游数据未就绪告警 | severity: warning  | paused   | wechat,mail
+
+4.3 概览数据:
+  total_instances: 8
+  failed: 2, running: 1, waiting: 1
+
+4.4 资源队列 (3 条):
+  queue-001: default      | normal | 12/20 slots (60%)
+  queue-002: compute-8c   | busy   | 8/10 slots (87%)
+  queue-003: compute-16c  | busy   | 8/16 slots (92%)
+
+五、截图
+
+  Screenshot 1 (崩溃状态): .playwright-mcp/task-ops-crash-state.png
+    页面白屏，侧边栏和顶部导航正常显示，主内容区域由于 React 异常未渲染
+
+  API 数据截图: 无法获取（组件未渲染）
+
+六、修复建议
+
+1. TaskOps.tsx: 在 statusConfig 中添加 "stopped" 状态:
+   stopped: { label: "已终止", color: "...", bg: "...", dot: "...", border: "..." }
+
+2. TaskOps.tsx: 兼容后端 snake_case 字段名，或在后端/中间层做字段转换
+
+3. src/mock/handlers.ts: 将 MSW 路径改为与 API 调用一致
+   /api/v1/development/task-ops-instances → /api/v1/development/ops/instances
+
+4. 或在 api.ts 中统一使用 MSW 兼容路径
+
+七、有待验证
+
+修复崩溃后需要验证:
+  - 实例列表渲染: status badges, priority badges, owner, resource group
+  - 操作按钮: 重跑(失败/延迟实例), 停止(运行中实例)
+  - 告警面板: severity 级别显示, enabled/paused 状态切换
+  - 运行日志: 选中实例后的日志片段
+  - 恢复计划: 待处理/处理中/已关闭流程
+  - 资源队列: busy/normal/idle 状态

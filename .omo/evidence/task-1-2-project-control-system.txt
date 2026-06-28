@@ -1,0 +1,52 @@
+=== TestRotate_NegativeOffset (the previously-panicking test) ===
+=== RUN   TestRotate_NegativeOffset
+--- PASS: TestRotate_NegativeOffset (0.00s)
+
+=== All 17 balancer tests ===
+=== RUN   TestRotate_Basic
+--- PASS: TestRotate_Basic (0.00s)
+=== RUN   TestRotate_OffsetOverLen
+--- PASS: TestRotate_OffsetOverLen (0.00s)
+=== RUN   TestRotate_NegativeOffset
+--- PASS: TestRotate_NegativeOffset (0.00s)
+=== RUN   TestRotate_LargeNegativeOffset
+--- PASS: TestRotate_LargeNegativeOffset (0.00s)
+=== RUN   TestRotate_Empty
+--- PASS: TestRotate_Empty (0.00s)
+=== RUN   TestRotate_DoesNotMutateInput
+--- PASS: TestRotate_DoesNotMutateInput (0.00s)
+=== RUN   TestNormalizeOffset
+--- PASS: TestNormalizeOffset (0.00s)
+=== RUN   TestSequential_Stable
+--- PASS: TestSequential_Stable (0.00s)
+=== RUN   TestSequential_Empty
+--- PASS: TestSequential_Empty (0.00s)
+=== RUN   TestSequential_DoesNotMutateInput
+--- PASS: TestSequential_DoesNotMutateInput (0.00s)
+=== RUN   TestRegistry_Default_Known
+--- PASS: TestRegistry_Default_Known (0.00s)
+=== RUN   TestRegistry_Default_Unknown_FallbackSequential
+--- PASS: TestRegistry_Default_Unknown_FallbackSequential (0.00s)
+=== RUN   TestRegistry_Default_Empty_FallbackSequential
+--- PASS: TestRegistry_Default_Empty_FallbackSequential (0.00s)
+=== RUN   TestRegistry_Names
+--- PASS: TestRegistry_Names (0.00s)
+=== RUN   TestRegistry_Register_Override
+--- PASS: TestRegistry_Register_Override (0.00s)
+=== RUN   TestRegistry_Lookup_RoundRobin
+--- PASS: TestRegistry_Lookup_RoundRobin (0.00s)
+=== RUN   TestRotate_RoundRobin_Continuous
+--- PASS: TestRotate_RoundRobin_Continuous (0.00s)
+PASS
+ok  	datagov/backend/internal/platform/drift/balancer	0.005s
+
+=== go vet ===
+(clean, no output)
+
+=== go build ./backend/... ===
+(clean, no output)
+
+=== Fix applied ===
+File: backend/internal/platform/drift/balancer/round_robin.go
+Change: Added normalizeOffset() call + nil guard inside rotate() to handle
+        negative/large offsets and empty slices defensively.

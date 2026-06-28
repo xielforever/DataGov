@@ -1,0 +1,90 @@
+=== DataGov Task Schedule Page - Functional Verification Round 1 ===
+Date: 2026-06-24
+Tester: Sisyphus-Junior (Playwright)
+URL:  http://127.0.0.1:5174/?view=task-schedule
+
+=== RESULT: FAILED ===
+The page cannot render 7 schedule items because all 5 API endpoints return 404.
+The skeleton loading state persists indefinitely due to a try/finally error-handling bug.
+
+=== NAVIGATION ===
+- App launched successfully on http://127.0.0.1:5174/
+- User already authenticated as "张" (stored session)
+- Navigated to task schedule via ?view=task-schedule
+- Sidebar correctly highlights 数据开发 → 任务调度
+
+=== API ENDPOINT FAILURES (5/5) ===
+All 5 endpoints called by TaskSchedule.loadData() return HTTP 404:
+
+  1. GET /api/v1/development/task-schedule-overview       → 404
+  2. GET /api/v1/development/task-schedules?status=all&cycle=all → 404
+  3. GET /api/v1/development/task-schedule-dependencies    → 404
+  4. GET /api/v1/development/task-schedule-calendars       → 404
+  5. GET /api/v1/development/task-schedule-backfills       → 404
+
+Root cause: src/mock/handlers.ts has NO MSW handlers for these task-schedule
+endpoints. The only development API handlers present are for task-ops
+(task-ops-overview, task-ops-instances, etc.), which work correctly.
+
+=== ERROR-STATE BUG: Skeleton Persists Forever ===
+File: src/pages/development/TaskSchedule.tsx, lines 146–164
+
+  const loadData = async () => {
+    setLoading(true);           // line 147
+    try {
+      // 5 API calls via Promise.all   // lines 149-155
+    } finally {
+      setLoading(false);         // line 163
+    }
+  };
+
+BUG: The try block lacks a catch clause. When ALL API calls fail:
+  1. setLoading(true)   — loading becomes true
+  2. API calls throw    — Promise.all rejects
+  3. finally { setLoading(false) } — loading becomes false
+  4. error state variable NEVER SET TO TRUE (no catch block!)
+
+Render logic (lines 222-231):
+  - if (error) { return <ErrorFallback /> }        ← UNREACHABLE
+  - if (loading || !overview) { return <TableSkeleton /> } ← ALWAYS TRUE
+
+Since error=false, loading=false, overview=null:
+  → The skeleton (TableSkeleton rows=5 cols=6) renders permanently
+  → The ErrorFallback component is never shown
+  → User sees infinite animated skeleton with no error message
+  → The "重新加载" (Reload) button seen on other pages is absent here
+
+Fix needed: Add catch block that calls setError(true)
+
+=== SCREENSHOT EVIDENCE ===
+Screenshot saved: .omo/evidence/task-6b-skeleton-error-state.png
+  - Main area shows only skeleton loading placeholders (6 columns × 5 rows
+    of animate-pulse divs)
+  - No KPI cards, no schedule cards, no action buttons
+  - No error message or retry button visible
+  - Sidebar and header render correctly
+
+=== ACTION BUTTON TEST ===
+UNABLE TO TEST: No action buttons rendered in main area.
+document.querySelectorAll('main button') returns empty array [].
+All interactive UI (toggle, edit, view instances, run buttons) is gated
+behind the `if (loading || !overview)` guard, so none are rendered.
+
+=== CONSOLE ERRORS ===
+Total: 12 errors across two load cycles (strict mode double-mount)
+All errors are: "API route not found" from fetchJson at api.ts:43
+Stack trace: loadData → Promise.all → fetchTaskSchedule* → fetchJson
+
+=== INFRASTRUCTURE STATUS ===
+- Vite dev server:      RUNNING (VITE v7.2.4, port 5174, HTTP)
+- Vite proxy:           CONFIGURED (/api/v1/development → backend target)
+- Backend Go server:    NOT confirmed running (proxy likely results in 404)
+- MSW handlers:         PRESENT but only for task-ops, NOT task-schedule
+- Mock data (data.ts):  No task-schedule mock data defined
+
+=== CONCLUSION ===
+Task schedule page is non-functional. The upstream dependency (MSW handlers
++ mock data for task-schedule endpoints) was not completed before this
+verification round. The try/finally error-handling bug means that even when
+API calls fail, users only see a permanent skeleton spinner — no error
+indication, no recovery path.

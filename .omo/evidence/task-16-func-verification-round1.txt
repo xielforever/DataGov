@@ -1,0 +1,40 @@
+# Task 16 - Function Verification Round 1
+# Script Creation via API - PostgreSQL (2) + MySQL (1) + Folder (1)
+
+## 1. Login
+POST /api/v1/auth/login
+Request: {"username":"admin","password":"DataGov@123"}
+Response: {"code":0,"message":"success","data":{"token":"qy7sVfGr4PSeJyxJ-ERJ5C5bWunriqoGNCtpf8ZeSZw","expiresAt":"2026-06-24T21:12:51Z","user":{"id":"user-admin","username":"admin","realName":"系统管理员","roles":["admin"],"permissions":["ai:assistant:use","ai:observability:read","ai:tools:read","approvals:requests:process","approvals:requests:read","assets:catalog:read","assets:catalog:write","assets:domains:read","assets:domains:write","auth:me","development:scripts:*","development:scripts:publish","development:scripts:read","development:scripts:run","development:scripts:write","metadata:data_sources:*","metadata:data_sources:create","metadata:data_sources:read","metadata:data_sources:status","metadata:data_sources:sync","metadata:data_sources:test","metadata:lineage:read","platform:*","quality:rules:read","quality:rules:write","standards:read","standards:write","system:manage"],"avatar":"","department":"平台管理部","lastLoginAt":"2026-06-24T13:12:51Z"}}}
+
+## 2. Create PostgreSQL Script: 用户数据查询
+POST /api/v1/development/scripts
+Request: {"name":"用户数据查询","dialect":"postgresql","type":"sql","datasourceId":"ds_wsQVMzku2repHOQ7exGpkw","content":"SELECT * FROM users WHERE created_at > NOW() - INTERVAL '7 days'"}
+Response: {"code":0,"message":"success","data":{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE created_at > NOW() - INTERVAL '7 days'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:01"}}
+
+## 3. Create PostgreSQL Script: 订单统计报表
+POST /api/v1/development/scripts
+Request: {"name":"订单统计报表","dialect":"postgresql","type":"sql","datasourceId":"ds_wsQVMzku2repHOQ7exGpkw","content":"SELECT COUNT(*), SUM(amount) FROM orders WHERE status = 'completed'"}
+Response: {"code":0,"message":"success","data":{"id":"script_zzaFpZdA0AtKy0s110zn5g","name":"订单统计报表","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT COUNT(*), SUM(amount) FROM orders WHERE status = 'completed'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:02"}}
+
+## 4. Create MySQL Script: MySQL测试脚本
+POST /api/v1/development/scripts
+Request: {"name":"MySQL测试脚本","dialect":"mysql","type":"sql","datasourceId":"ds_wsQVMzku2repHOQ7exGpkw","content":"SELECT * FROM information_schema.tables LIMIT 10"}
+Response: {"code":0,"message":"success","data":{"id":"script_mMpQfGWtWuP-1ozZky5Qvw","name":"MySQL测试脚本","type":"sql","dialect":"mysql","parentId":null,"content":"SELECT * FROM information_schema.tables LIMIT 10","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:03"}}
+
+## 5. Create Folder: 生产脚本
+POST /api/v1/development/scripts
+Request: {"name":"生产脚本","type":"folder","parentId":null}
+Response: {"code":0,"message":"success","data":{"id":"folder_biP0dHJ26LWsHMMQPDsTeg","name":"生产脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:13:04"}}
+
+## 6. List Scripts (Verification)
+GET /api/v1/development/scripts
+Response: {"code":0,"message":"success","data":[{"id":"folder_biP0dHJ26LWsHMMQPDsTeg","name":"生产脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:13:04"},{"id":"folder-sample-development","name":"样例脚本","type":"folder","parentId":null,"status":"draft","version":1,"updateTime":"2026-06-24 13:05:14"},{"id":"script_mMpQfGWtWuP-1ozZky5Qvw","name":"MySQL测试脚本","type":"sql","dialect":"mysql","parentId":null,"content":"SELECT * FROM information_schema.tables LIMIT 10","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:03"},{"id":"script_zzaFpZdA0AtKy0s110zn5g","name":"订单统计报表","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT COUNT(*), SUM(amount) FROM orders WHERE status = 'completed'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:02"},{"id":"script_2E_hRdtUEzshipupy4Wb0w","name":"用户数据查询","type":"sql","dialect":"postgresql","parentId":null,"content":"SELECT * FROM users WHERE created_at > NOW() - INTERVAL '7 days'","status":"draft","version":1,"dataSourceId":"ds_wsQVMzku2repHOQ7exGpkw","updateTime":"2026-06-24 13:13:01"},{"id":"script-sample-order-detail","name":"sample_order_detail_query","type":"sql","scriptType":"postgresql-sql","editorLanguage":"sql","dialect":"postgresql","parentId":"folder-sample-development","content":"-- PostgreSQL 样例查询：订单明细\nSELECT\n  order_id,\n  user_id,\n  product_id,\n  amount,\n  order_time\nFROM dwd.dwd_order_detail\nORDER BY order_time DESC\nLIMIT 20;","status":"draft","version":1,"dataSourceId":"ds-sample-postgresql","updateTime":"2026-06-24 13:05:14"}]}
+
+## VERIFICATION SUMMARY
+- 3 scripts created: ✅
+- 1 folder created: ✅
+- Total new items: 4 (3 scripts + 1 folder)
+- Dialects: postgresql (2), mysql (1)
+- Folder: type="folder", parentId=null ✅
+- All items have unique IDs ✅
+- Pre-existing items (文件夹: 样例脚本, 脚本: sample_order_detail_query) preserved ✅

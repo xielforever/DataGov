@@ -1,0 +1,182 @@
+========================================================
+TASK-14: Trigger metadata sync for PG data source
+         & verify schema collection
+Date: 2026-06-24T13:35:57Z
+========================================================
+
+========================================================
+STEP 1: Login
+POST /api/v1/auth/login
+========================================================
+Request:
+  {"username":"admin","password":"DataGov@123"}
+
+Response (200):
+  code: 0
+  message: "success"
+  data.token: "J5cQ_mXB59G_YZ8YAWdJoOEtPfzy5oLqNIx0LkABqMM"
+  data.user.username: "admin"
+  data.user.roles: ["admin"]
+  Full response body:
+  {"code":0,"message":"success","data":{"token":"J5cQ_mXB59G_YZ8YAWdJoOEtPfzy5oLqNIx0LkABqMM","expiresAt":"2026-06-24T21:35:46Z","user":{"id":"user-admin","username":"admin","realName":"系统管理员","roles":["admin"],"permissions":["ai:assistant:use","ai:observability:read","ai:tools:read","approvals:requests:process","approvals:requests:read","assets:catalog:read","assets:catalog:write","assets:domains:read","assets:domains:write","auth:me","development:scripts:*","development:scripts:publish","development:scripts:read","development:scripts:run","development:scripts:write","metadata:data_sources:*","metadata:data_sources:create","metadata:data_sources:read","metadata:data_sources:status","metadata:data_sources:sync","metadata:data_sources:test","metadata:lineage:read","platform:*","quality:rules:read","quality:rules:write","standards:read","standards:write","system:manage"],"avatar":"","department":"平台管理部","lastLoginAt":"2026-06-24T13:35:46Z"}}}
+
+========================================================
+STEP 2: List data sources (verify PG data source exists)
+GET /api/v1/metadata/data-sources
+========================================================
+Response (200):
+  code: 0
+  message: "success"
+  data: [
+    {
+      "id": "ds_wsQVMzku2repHOQ7exGpkw",
+      "name": "verification-pg-01",
+      "type": "PostgreSQL",
+      "category": "OLAP",
+      "status": "warning",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "datagov_sample",
+      "version": "待检测",
+      "owner": "待分配",
+      "department": "未分配组织",
+      "env": "开发",
+      "tableCount": 0,
+      "storageGB": 0,
+      "qps": 0,
+      "latencyMs": 0,
+      "latency": 0,
+      "lastSyncTime": "",
+      "lastSync": "",
+      "createTime": "2026-06-24 13:02:57",
+      "description": "功能验证用PostgreSQL数据源",
+      "tags": ["postgresql"],
+      "credentialConfigured": true
+    },
+    {
+      "id": "ds-sample-postgresql",
+      "name": "datagov_sample_postgresql",
+      "type": "PostgreSQL",
+      "category": "关系型",
+      "status": "online",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "datagov_sample",
+      "version": "待检测",
+      "owner": "系统管理员",
+      "department": "平台管理部",
+      "env": "测试",
+      "tableCount": 0,
+      "storageGB": 0,
+      "qps": 0,
+      "latencyMs": 0,
+      "latency": 0,
+      "lastSyncTime": "",
+      "lastSync": "",
+      "createTime": "2026-06-24 13:02:10",
+      "description": "首期后端联调用 PostgreSQL 样例数据源",
+      "tags": ["样例数据源", "PostgreSQL", "首期联调"],
+      "credentialConfigured": true
+    }
+  ]
+
+NOTE: Target data source "verification-pg-01" (ds_wsQVMzku2repHOQ7exGpkw)
+      found. Status is "warning", tableCount=0, no prior sync.
+
+========================================================
+STEP 3: Trigger sync
+POST /api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/sync
+========================================================
+Response (200):
+  code: 0
+  message: "success"
+  data: {
+    "id": "sync_PQ972CS1cJZwM9TGAyLtCQ",
+    "dataSourceId": "ds_wsQVMzku2repHOQ7exGpkw",
+    "status": "skipped",
+    "startedAt": "2026-06-24T13:35:57Z",
+    "finishedAt": "2026-06-24T13:35:57Z",
+    "message": "数据源未绑定 Drift 或 Drift 未配置，无法同步元数据",
+    "summary": {
+      "tablesDiscovered": 0,
+      "tablesUpserted": 0,
+      "columnsUpserted": 0,
+      "tablesStale": 0
+    }
+  }
+
+NOTE: Sync was SKIPPED because the data source has no Drift binding
+      configured. The sync run record was created but no actual
+      schema collection occurred.
+
+========================================================
+STEP 4: List sync runs
+GET /api/v1/metadata/data-sources/ds_wsQVMzku2repHOQ7exGpkw/sync-runs
+========================================================
+Response (200):
+  code: 0
+  message: "success"
+  data: [
+    {
+      "id": "sync_PQ972CS1cJZwM9TGAyLtCQ",
+      "dataSourceId": "ds_wsQVMzku2repHOQ7exGpkw",
+      "status": "skipped",
+      "startedAt": "2026-06-24T13:35:57Z",
+      "finishedAt": "2026-06-24T13:35:57Z",
+      "message": "数据源未绑定 Drift 或 Drift 未配置，无法同步元数据",
+      "summary": {
+        "tablesDiscovered": 0,
+        "tablesUpserted": 0,
+        "columnsUpserted": 0,
+        "tablesStale": 0
+      }
+    }
+  ]
+
+NOTE: Sync run sync_PQ972CS1cJZwM9TGAyLtCQ exists in the history.
+      Status: "skipped" — no tables discovered.
+
+========================================================
+STEP 5: Check catalog
+GET /api/v1/assets/catalog
+========================================================
+Response (200):
+  code: 0
+  message: "success"
+  data: [
+    { id: "asset-ods-payment",       name: "ods_payment",          sourceType: "kafka",      layer: "ODS" },
+    { id: "asset-ods-user",          name: "ods_user",             sourceType: "postgresql", layer: "ODS" },
+    { id: "asset-ods-shipment",      name: "ods_shipment",         sourceType: "mysql",      layer: "ODS" },
+    { id: "asset-dwd-order-detail",  name: "dwd_order_detail",     sourceType: "hive",       layer: "DWD" },
+    { id: "asset-dwd-campaign",      name: "dwd_campaign",         sourceType: "hive",       layer: "DWD" },
+    { id: "asset-dws-order-user-1d", name: "dws_order_user_1d",    sourceType: "hive",       layer: "DWS" },
+    { id: "asset-dws-user-profile",  name: "dws_user_profile",     sourceType: "hive",       layer: "DWS" },
+    { id: "asset-ads-sales-report",  name: "ads_sales_report",     sourceType: "clickhouse", layer: "ADS" },
+    { id: "asset-ads-user-value",    name: "ads_user_value",       sourceType: "clickhouse", layer: "ADS" },
+    { id: "asset-dim-product-category", name: "dim_product_category", sourceType: "hive",    layer: "DIM" },
+    { id: "asset-dim-region",        name: "dim_region",           sourceType: "oracle",     layer: "DIM" }
+  ]
+
+NOTE: Catalog has 11 assets, all pre-seeded mock data (not from sync).
+      No new tables from verification-pg-01 appeared because sync
+      was skipped (no Drift binding).
+
+========================================================
+SUMMARY
+========================================================
+Login:             ✅ SUCCESS (token obtained)
+PG Data Source:    ✅ EXISTS (verification-pg-01, ds_wsQVMzku2repHOQ7exGpkw)
+Sync Trigger:      ✅ RAN but SKIPPED — Drift not configured
+                    ("数据源未绑定 Drift 或 Drift 未配置，无法同步元数据")
+Sync Run Record:   ✅ CREATED (sync_PQ972CS1cJZwM9TGAyLtCQ, status=skipped)
+Catalog tables:    ❌ NO new tables from sync (sync was skipped)
+                    Catalog has 11 pre-seeded mock assets.
+table_count > 0:   ❌ Sync reported 0 tables (no Drift bound)
+
+ROOT CAUSE: The sync endpoint works but the data source lacks a
+Drift connection binding. The backend correctly rejects sync when
+no Drift agent is configured to connect to the target database.
+
+TO RESOLVE: Configure Drift for this data source or ensure
+Drift service is running and bound to the data source.
+========================================================
