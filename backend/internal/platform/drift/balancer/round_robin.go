@@ -59,8 +59,12 @@ func normalizeOffset(offset, n int) int {
 
 // rotate 把 bindings 数组从 offset 位置起旋转到开头。
 // 例如 bindings=[A,B,C] offset=1 → [B,C,A]。
-// offset 已被 normalizeOffset 归一化到 [0, n)。
+// offset 会被归一化到 [0, n) 后再使用，防御负数/超界入参。
 func rotate(b []Binding, offset int) []Binding {
+	if len(b) == 0 {
+		return b
+	}
+	offset = normalizeOffset(offset, len(b))
 	out := make([]Binding, len(b))
 	for i := range b {
 		out[i] = b[(i+offset)%len(b)]
