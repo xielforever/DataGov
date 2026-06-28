@@ -1,0 +1,24 @@
+=== Migration File Listing ===
+backend/migrations/000001_core_foundation.sql
+backend/migrations/000002_ai_message_redaction_hits.sql
+backend/migrations/000003_ai_copilot_foundation.sql
+backend/migrations/000004_approval_foundation.sql
+backend/migrations/000005_ai_production_hardening.sql
+backend/migrations/000006_iam_system_management.sql
+backend/migrations/000007_asset_foundation.sql
+backend/migrations/000008_system_management_phase2.sql
+backend/migrations/000009_vault_credential_integration.sql
+backend/migrations/000010_drift_federation.sql
+backend/migrations/000011_drift_tag_dictionary.sql
+backend/migrations/000012_drift_execution_sync.sql
+backend/migrations/000013_drift_load_balancing.sql
+backend/migrations/000014_add_task_tables.sql
+backend/migrations/000015_placeholder.sql
+backend/migrations/000016_add_quality_tables.sql
+backend/migrations/000017_add_security_tables.sql
+backend/migrations/000018_add_standard_tables.sql
+backend/migrations/000019_add_quality_rule_columns.sql
+
+=== Total migrations: 19 ===
+
+=== Sequence: Continuous 000001-000019 ✓ ===
