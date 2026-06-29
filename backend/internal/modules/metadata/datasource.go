@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"datagov/backend/internal/platform/config"
+	"datagov/backend/internal/platform/crypto"
 	"datagov/backend/internal/platform/drift"
 	"datagov/backend/internal/platform/drift/balancer"
 	"datagov/backend/internal/platform/idutil"
@@ -30,13 +32,15 @@ var ErrDataSourceNotFound = errors.New("data source not found")
 var ErrDriftInstanceNotFound = errors.New("drift instance not found")
 
 type Service struct {
-	db          *pgxpool.Pool
-	cfg         config.SampleDataSourceConfig
-	logger      *slog.Logger
-	vaultClient *vault.Client  // nil when DATAGOV_VAULT_ENABLED=false
-	driftClient *drift.Client  // nil when DATAGOV_DRIFT_ADDR/TOKEN not configured
-	balancer    balancer.Policy // 联邦负载均衡策略；可为 nil（fallback to sequential）
-	driftOnlyTest bool          // true 时连接测试仅走 Drift，禁用 PostgreSQL 直连兜底
+	db            *pgxpool.Pool
+	cfg           config.SampleDataSourceConfig
+	logger        *slog.Logger
+	vaultClient   *vault.Client   // nil when DATAGOV_VAULT_ENABLED=false
+	driftClient   *drift.Client   // nil when DATAGOV_DRIFT_ADDR/TOKEN not configured
+	balancer      balancer.Policy // 联邦负载均衡策略；可为 nil（fallback to sequential）
+	driftOnlyTest  bool   // true 时连接测试仅走 Drift，禁用 PostgreSQL 直连兜底
+	driftProxyMode bool   // true 时 PostgreSQL 同步走直连 information_schema，不经过 Drift
+	credMasterKey  []byte // AES-256 key decoded from DATAGOV_CREDENTIAL_MASTER_KEY; nil when not configured
 }
 
 type DataSource struct {
@@ -66,18 +70,18 @@ type DataSource struct {
 }
 
 type CreateDataSourceRequest struct {
-	Name            string   `json:"name"`
-	Type            string   `json:"type"`
-	Host            string   `json:"host"`
-	Port            int      `json:"port"`
-	Database        string   `json:"database"`
-	Username        string   `json:"username"`
-	Password        string   `json:"password"`
-	Env             string   `json:"env"`
-	Owner           string   `json:"owner"`
-	Department      string   `json:"department"`
-	Description     string   `json:"description"`
-	Tags            []string `json:"tags"`
+	Name             string   `json:"name"`
+	Type             string   `json:"type"`
+	Host             string   `json:"host"`
+	Port             int      `json:"port"`
+	Database         string   `json:"database"`
+	Username         string   `json:"username"`
+	Password         string   `json:"password"`
+	Env              string   `json:"env"`
+	Owner            string   `json:"owner"`
+	Department       string   `json:"department"`
+	Description      string   `json:"description"`
+	Tags             []string `json:"tags"`
 	DriftInstanceIDs []string `json:"driftInstanceIds"` // 用户多选的 Drift 实例。Drift 选择与 env/tags 无关，
 	// 是纯用户可选行为：MySQL/PostgreSQL 创建时必须至少选一个实例用于数据面注册。
 }
@@ -129,15 +133,15 @@ type DriftInstanceInfo struct {
 // DriftBindingInfo 是数据源↔Drift 实例绑定的展示视图（详情抽屉「已绑定 Drift 实例」用）。
 // 含实例展示信息（name/endpoint/tags）+ 注册状态/信息，前端据此渲染并可解绑/补绑。
 type DriftBindingInfo struct {
-	InstanceID     string            `json:"instanceId"`
-	InstanceName   string            `json:"instanceName"`
-	Endpoint       string            `json:"endpoint"`
-	Tags           map[string]string `json:"tags"`
-	ConnName       string            `json:"connName"`
-	RegisterStatus string            `json:"registerStatus"` // registered / failed / pending
-	RegisterMessage string           `json:"registerMessage"`
-	RegisteredAt   string            `json:"registeredAt"`
-	UpdatedAt      string            `json:"updatedAt"`
+	InstanceID      string            `json:"instanceId"`
+	InstanceName    string            `json:"instanceName"`
+	Endpoint        string            `json:"endpoint"`
+	Tags            map[string]string `json:"tags"`
+	ConnName        string            `json:"connName"`
+	RegisterStatus  string            `json:"registerStatus"` // registered / failed / pending
+	RegisterMessage string            `json:"registerMessage"`
+	RegisteredAt    string            `json:"registeredAt"`
+	UpdatedAt       string            `json:"updatedAt"`
 }
 
 // CreateDriftInstanceRequest 是新建 Drift 实例的请求体。
@@ -181,12 +185,12 @@ type ProvisionDriftInstanceResult struct {
 
 // SupportedDbTypeInfo 是 Drift 支持的数据源类型（从 Drift 实例动态读取，前端据此渲染类型选择列表）。
 type SupportedDbTypeInfo struct {
-	Type        string   `json:"type"`        // 类型标识（DataGov 存储用），如 "MySQL"
-	DbType      string   `json:"dbType"`      // Drift 连接注册用的 db_type，如 "mysql"
-	DisplayName string   `json:"displayName"` // 前端展示名
-	Category    string   `json:"category"`    // 分类：关系型 / 大数据 / NoSQL / OLAP ...
-	DefaultPort int      `json:"defaultPort"` // 默认端口
-	Registrable bool     `json:"registrable"` // 当前是否实际可注册连接（true=已接入，false=待接入）
+	Type        string   `json:"type"`              // 类型标识（DataGov 存储用），如 "MySQL"
+	DbType      string   `json:"dbType"`            // Drift 连接注册用的 db_type，如 "mysql"
+	DisplayName string   `json:"displayName"`       // 前端展示名
+	Category    string   `json:"category"`          // 分类：关系型 / 大数据 / NoSQL / OLAP ...
+	DefaultPort int      `json:"defaultPort"`       // 默认端口
+	Registrable bool     `json:"registrable"`       // 当前是否实际可注册连接（true=已接入，false=待接入）
 	Sources     []string `json:"sources,omitempty"` // 合并自哪些 Drift 实例（联邦 fan-out 用）
 }
 
@@ -229,11 +233,18 @@ type dataSourceCredential struct {
 	Password string
 }
 
-func NewService(db *pgxpool.Pool, cfg config.SampleDataSourceConfig, logger *slog.Logger, vaultClient *vault.Client, driftClient *drift.Client, balancer balancer.Policy, driftOnlyTest bool) *Service {
+func NewService(db *pgxpool.Pool, cfg config.SampleDataSourceConfig, logger *slog.Logger, vaultClient *vault.Client, driftClient *drift.Client, balancer balancer.Policy, driftOnlyTest bool, driftProxyMode bool, credMasterKeyHex string) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{db: db, cfg: cfg, logger: logger, vaultClient: vaultClient, driftClient: driftClient, balancer: balancer, driftOnlyTest: driftOnlyTest}
+	var credMasterKey []byte
+	if credMasterKeyHex != "" {
+		key, err := hex.DecodeString(credMasterKeyHex)
+		if err == nil {
+			credMasterKey = key
+		}
+	}
+	return &Service{db: db, cfg: cfg, logger: logger, vaultClient: vaultClient, driftClient: driftClient, balancer: balancer, driftOnlyTest: driftOnlyTest, driftProxyMode: driftProxyMode, credMasterKey: credMasterKey}
 }
 
 func (service *Service) Bootstrap(ctx context.Context) error {
@@ -337,7 +348,8 @@ func (service *Service) CreateDataSource(ctx context.Context, request CreateData
 		}
 	}
 	// Drift 实际可注册的类型创建时必须至少选一个实例用于数据面注册。
-	if registrableSet[request.Type] {
+	// 代理模式下 PostgreSQL 跳过 Drift 注册，无需强制选择实例。
+	if registrableSet[request.Type] && !(service.driftProxyMode && strings.EqualFold(request.Type, "postgresql")) {
 		if len(request.DriftInstanceIDs) == 0 {
 			return CreateDataSourceResult{}, fmt.Errorf("%s 数据源需至少选择一个 Drift 实例用于数据面注册", request.Type)
 		}
@@ -346,6 +358,20 @@ func (service *Service) CreateDataSource(ctx context.Context, request CreateData
 	item, err := service.upsertDataSource(ctx, id, request, "offline")
 	if err != nil {
 		return CreateDataSourceResult{}, err
+	}
+	if service.driftProxyMode && strings.EqualFold(request.Type, "postgresql") {
+		if _, err := service.db.Exec(ctx, `UPDATE data_sources SET status = 'online', updated_at = now() WHERE id = $1`, id); err != nil {
+			service.logger.Warn("create: failed to set status online for proxy-mode PG data source", "id", id, "error", err)
+		}
+		service.logger.Info("create: skipping Drift registration (proxy mode)", "id", id, "type", request.Type)
+		refreshed, err := service.GetDataSource(ctx, id)
+		if err != nil {
+			return CreateDataSourceResult{}, err
+		}
+		return CreateDataSourceResult{
+			DataSource:        refreshed,
+			DriftRegistration: DriftRegistration{Registered: false, Message: "skipped (proxy mode)"},
+		}, nil
 	}
 	// 联邦：向用户选中的多个 Drift 实例分别注册连接（冗余 + 负载均衡，plan §3）。
 	// best-effort：单实例失败不阻断其他（CONTRACT.md §5 step4）。
@@ -808,6 +834,7 @@ func (service *Service) ProvisionDriftInstance(ctx context.Context, req Provisio
 		"role", result.Role)
 	return ProvisionDriftInstanceResult{Instance: instance, Handshake: "ok"}, nil
 }
+
 // Token 为空串时保留原值（避免编辑表单清空 token）。id 不存在（或已删除）返回 ErrDriftInstanceNotFound。
 func (service *Service) UpdateDriftInstance(ctx context.Context, id string, req UpdateDriftInstanceRequest) (DriftInstanceInfo, error) {
 	if req.Name == "" || req.Endpoint == "" {
@@ -1169,7 +1196,7 @@ func (service *Service) testViaDrift(ctx context.Context, item DataSource, start
 		service.advanceLBCursor(ctx, item.ID, ordered, i, policyName)
 		return ConnectionTestResult{
 			Status: "success", LatencyMs: time.Since(startedAt).Milliseconds(),
-			Message: "Drift 代理连接成功（实例 " + inst.ID + "）",
+			Message:   "Drift 代理连接成功（实例 " + inst.ID + "）",
 			CheckedAt: checkedAt.Format(time.RFC3339),
 			Sample: map[string]any{
 				"via":               "drift",
@@ -1182,7 +1209,7 @@ func (service *Service) testViaDrift(ctx context.Context, item DataSource, start
 
 	return ConnectionTestResult{
 		Status: "failed", LatencyMs: time.Since(startedAt).Milliseconds(),
-		Message: "所有绑定的 Drift 实例测试均失败：" + lastErr,
+		Message:   "所有绑定的 Drift 实例测试均失败：" + lastErr,
 		CheckedAt: checkedAt.Format(time.RFC3339),
 		Sample:    map[string]any{"via": "drift", "lbPolicy": policyName},
 	}, true
@@ -1391,17 +1418,27 @@ func (service *Service) upsertDataSource(ctx context.Context, id string, request
 			if vaultErr != nil {
 				return DataSource{}, fmt.Errorf("vault write: %w", vaultErr)
 			}
+			encrypted := false
+			if service.credMasterKey != nil {
+				encRef, encErr := crypto.Encrypt(service.credMasterKey, secretRef)
+				if encErr != nil {
+					return DataSource{}, fmt.Errorf("encrypt secret_ref: %w", encErr)
+				}
+				secretRef = encRef
+				encrypted = true
+			}
 			if _, err = tx.Exec(ctx, `
-				INSERT INTO data_source_credentials (data_source_id, username, password_ciphertext, credential_type, secret_ref, updated_at)
-				VALUES ($1, $2, NULL, 'vault', $3, now())
+				INSERT INTO data_source_credentials (data_source_id, username, password_ciphertext, credential_type, secret_ref, secret_ref_encrypted, updated_at)
+				VALUES ($1, $2, NULL, 'vault', $3, $4, now())
 				ON CONFLICT (data_source_id) DO UPDATE SET
 					username = EXCLUDED.username,
 					password_ciphertext = NULL,
 					credential_type = 'vault',
 					secret_ref = EXCLUDED.secret_ref,
+					secret_ref_encrypted = EXCLUDED.secret_ref_encrypted,
 					secret_version = data_source_credentials.secret_version + 1,
 					updated_at = now()
-			`, id, request.Username, secretRef); err != nil {
+			`, id, request.Username, secretRef, encrypted); err != nil {
 				return DataSource{}, err
 			}
 		} else {
@@ -1454,7 +1491,29 @@ func (service *Service) getCredential(ctx context.Context, id string) (dataSourc
 		if service.vaultClient == nil {
 			return dataSourceCredential{}, errors.New("vault credential found but DATAGOV_VAULT_ENABLED=false")
 		}
-		password, readErr := service.vaultClient.ReadSecret(ctx, *secretRef)
+		ref := *secretRef
+		if strings.HasPrefix(ref, "enc:") {
+			if service.credMasterKey == nil {
+				return dataSourceCredential{}, errors.New("encrypted secret_ref found but credential master key not configured")
+			}
+			decRef, decErr := crypto.Decrypt(service.credMasterKey, ref)
+			if decErr != nil {
+				return dataSourceCredential{}, fmt.Errorf("decrypt secret_ref: %w", decErr)
+			}
+			ref = decRef
+		}
+		service.logger.Info("credential read",
+			"dataSourceId", id,
+			"credentialType", credType,
+			"action", "read",
+		)
+		// Extract path: strip "vault:" prefix and "#field" suffix
+		cleanRef := strings.TrimPrefix(ref, "vault:")
+		if idx := strings.LastIndex(cleanRef, "#"); idx >= 0 {
+			vaultPath := cleanRef[:idx]
+			service.logger.Info("credential read", "vaultPath", vaultPath)
+		}
+		password, readErr := service.vaultClient.ReadSecret(ctx, ref)
 		if readErr != nil {
 			return dataSourceCredential{}, fmt.Errorf("vault read: %w", readErr)
 		}

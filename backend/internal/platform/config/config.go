@@ -23,6 +23,17 @@ type Config struct {
 	AI          AIConfig
 	Vault       VaultConfig
 	Drift       DriftConfig
+
+	// CredentialMasterKey is the AES-256 master key for secret_ref at-rest encryption.
+	// Read from DATAGOV_CREDENTIAL_MASTER_KEY (64 hex chars = 32 bytes). Empty means no encryption.
+	CredentialMasterKey string
+
+	// TokenBrokerSecret is the HMAC-SHA256 signing secret for service-to-service JWT tokens.
+	// Read from DATAGOV_TOKEN_BROKER_SECRET. Must be >= 32 chars. Empty means token broker disabled.
+	TokenBrokerSecret string
+	// TokenBrokerTTL is the lifetime of issued tokens. Read from DATAGOV_TOKEN_BROKER_TTL.
+	// Default 15m. Parsed via time.ParseDuration.
+	TokenBrokerTTL time.Duration
 }
 
 type HTTPConfig struct {
@@ -92,6 +103,9 @@ type DriftConfig struct {
 	// DriftOnlyTest 连接测试仅走 Drift 代理，禁用直连兜底（DATAGOV_DRIFT_ONLY_CONNECTION_TEST）。
 	// 默认 true：Drift 不可达或无绑定实例时返回失败而非退回到 DataGov 直连测试。
 	DriftOnlyTest bool
+	// DriftProxyMode 启用元数据同步代理模式；true 时 PostgreSQL 类型数据源走直连 information_schema 查询，
+	// 不经过 Drift 数据面（DATAGOV_DRIFT_PROXY_MODE，默认 false）。
+	DriftProxyMode bool
 }
 
 func Load() (Config, error) {
@@ -149,7 +163,19 @@ func Load() (Config, error) {
 			DatagovID:           envString("DATAGOV_ID", ""),
 			LoadBalancingPolicy: envString("DATAGOV_DRIFT_LB_POLICY", "round_robin"),
 			DriftOnlyTest:       envBool("DATAGOV_DRIFT_ONLY_CONNECTION_TEST", true),
-		},
+				DriftProxyMode:      envBool("DATAGOV_DRIFT_PROXY_MODE", false),
+			},
+		CredentialMasterKey: readCredentialMasterKey(),
+		TokenBrokerSecret:   envString("DATAGOV_TOKEN_BROKER_SECRET", ""),
+		TokenBrokerTTL:      time.Duration(envInt("DATAGOV_TOKEN_BROKER_TTL", 0)) * time.Second,
+	}
+
+	if cfg.TokenBrokerTTL <= 0 {
+		cfg.TokenBrokerTTL = 15 * time.Minute
+	}
+
+	if cfg.TokenBrokerSecret != "" && len(cfg.TokenBrokerSecret) < 32 {
+		return cfg, errors.New("DATAGOV_TOKEN_BROKER_SECRET must be at least 32 characters")
 	}
 
 	if cfg.Postgres.DatabaseURL == "" {
@@ -286,6 +312,22 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func readCredentialMasterKey() string {
+	key := envString("DATAGOV_CREDENTIAL_MASTER_KEY", "")
+	if key == "" {
+		return ""
+	}
+	if len(key) != 64 {
+		return ""
+	}
+	for _, c := range key {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return ""
+		}
+	}
+	return key
 }
 
 func developmentDefaultPassword() string {
