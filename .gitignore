@@ -18,3 +18,4 @@ _screenshot.cjs
 
 # self-signed dev HTTPS cert
 /.cert/
+.worktrees/
