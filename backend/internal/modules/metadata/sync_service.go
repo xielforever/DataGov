@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
 	"datagov/backend/internal/modules/assets"
 	"datagov/backend/internal/platform/drift"
 	"datagov/backend/internal/platform/idutil"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const defaultSyncMaxTables = 500
@@ -23,6 +26,10 @@ func (service *Service) SyncDataSource(ctx context.Context, id string) (SyncRun,
 
 	runID := idutil.New("sync")
 	startedAt := time.Now().UTC()
+
+	if service.driftProxyMode && strings.EqualFold(item.Type, "postgresql") {
+		return service.syncViaPostgreSQLProxy(ctx, item, runID, startedAt)
+	}
 
 	if service.driftClient == nil || !driftSupportedType(item.Type) {
 		return service.finishSkippedSync(ctx, id, runID, startedAt,
@@ -215,6 +222,164 @@ func (service *Service) PreviewDataSource(ctx context.Context, id string, reques
 		RowCount:        sample.RowCount,
 		Truncated:       sample.Truncated,
 		DriftInstanceID: connCtx.Instance.ID,
+	}, nil
+}
+
+func (service *Service) syncViaPostgreSQLProxy(ctx context.Context, item DataSource, runID string, startedAt time.Time) (SyncRun, error) {
+	service.logger.Info("sync: using proxy mode (direct PostgreSQL)", "dataSourceId", item.ID)
+
+	credential, err := service.getCredential(ctx, item.ID)
+	if err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "获取凭证失败："+err.Error())
+	}
+
+	dsn := fmt.Sprintf(
+		"postgres://%s:%s@%s:%d/%s?sslmode=disable",
+		url.QueryEscape(credential.Username),
+		url.QueryEscape(credential.Password),
+		item.Host,
+		item.Port,
+		item.Database,
+	)
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "解析连接串失败："+err.Error())
+	}
+	poolConfig.ConnConfig.ConnectTimeout = 10 * time.Second
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	if err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "连接目标库失败："+err.Error())
+	}
+	defer pool.Close()
+
+	if _, err := service.db.Exec(ctx, `
+		INSERT INTO metadata_sync_runs (id, data_source_id, status, message, started_at)
+		VALUES ($1, $2, 'running', $3, $4)
+	`, runID, item.ID, "正在通过代理模式同步元数据（直连 information_schema）", startedAt); err != nil {
+		return SyncRun{}, err
+	}
+	if _, err := service.db.Exec(ctx, `
+		UPDATE data_sources SET status = 'syncing', updated_at = now() WHERE id = $1
+	`, item.ID); err != nil {
+		return SyncRun{}, err
+	}
+
+	// Query tables from information_schema
+	tableRows, err := pool.Query(ctx, `
+		SELECT table_schema, table_name
+		FROM information_schema.tables
+		WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+		  AND table_type = 'BASE TABLE'
+		ORDER BY table_schema, table_name
+		LIMIT $1
+	`, defaultSyncMaxTables)
+	if err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "查询表列表失败："+err.Error())
+	}
+	defer tableRows.Close()
+
+	type pgTable struct {
+		Schema string
+		Name   string
+	}
+	pgTables := make([]pgTable, 0)
+	for tableRows.Next() {
+		var t pgTable
+		if err := tableRows.Scan(&t.Schema, &t.Name); err != nil {
+			tableRows.Close()
+			return service.finishFailedSync(ctx, item.ID, runID, startedAt, "读取表列表失败："+err.Error())
+		}
+		pgTables = append(pgTables, t)
+	}
+	if err := tableRows.Err(); err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "遍历表列表失败："+err.Error())
+	}
+
+	// Query columns for each table
+	catalogTables := make([]assets.CatalogTable, 0, len(pgTables))
+	for _, t := range pgTables {
+		colRows, err := pool.Query(ctx, `
+			SELECT column_name, data_type, ordinal_position
+			FROM information_schema.columns
+			WHERE table_schema = $1 AND table_name = $2
+			ORDER BY ordinal_position
+		`, t.Schema, t.Name)
+		if err != nil {
+			service.logger.Warn("sync proxy: skip table columns",
+				"dataSourceId", item.ID, "schema", t.Schema, "table", t.Name, "error", err)
+			continue
+		}
+		cols := make([]assets.CatalogColumn, 0)
+		for colRows.Next() {
+			var colName, dataType string
+			var ordinal int
+			if err := colRows.Scan(&colName, &dataType, &ordinal); err != nil {
+				colRows.Close()
+				return service.finishFailedSync(ctx, item.ID, runID, startedAt, "读取字段列表失败："+err.Error())
+			}
+			cols = append(cols, assets.CatalogColumn{
+				Name:     colName,
+				DataType: dataType,
+				Ordinal:  ordinal,
+			})
+		}
+		colRows.Close()
+		if err := colRows.Err(); err != nil {
+			return service.finishFailedSync(ctx, item.ID, runID, startedAt, "遍历字段列表失败："+err.Error())
+		}
+		catalogTables = append(catalogTables, assets.CatalogTable{
+			SchemaName: t.Schema,
+			Name:       t.Name,
+			Columns:    cols,
+		})
+	}
+
+	assetSvc := assets.NewSyncService(service.db)
+	summary, err := assetSvc.SyncFromCatalog(ctx, assets.SyncFromCatalogInput{
+		DataSourceID: item.ID,
+		SourceName:   item.Name,
+		SourceType:   item.Type,
+		DatabaseName: item.Database,
+		Owner:        item.Owner,
+		Tables:       catalogTables,
+	})
+	if err != nil {
+		return service.finishFailedSync(ctx, item.ID, runID, startedAt, "写入资产目录失败："+err.Error())
+	}
+
+	finishedAt := time.Now().UTC()
+	runSummary := SyncRunSummary{
+		TablesDiscovered: summary.TablesDiscovered,
+		TablesUpserted:   summary.TablesUpserted,
+		ColumnsUpserted:  summary.ColumnsUpserted,
+		TablesStale:      summary.TablesStale,
+	}
+	summaryJSON, _ := json.Marshal(runSummary)
+	message := fmt.Sprintf("代理模式同步完成：%d 张表，%d 个字段，%d 张标记为 stale",
+		summary.TablesUpserted, summary.ColumnsUpserted, summary.TablesStale)
+
+	_, err = service.db.Exec(ctx, `
+		UPDATE metadata_sync_runs
+		SET status = 'succeeded', message = $2, summary = $3, finished_at = $4
+		WHERE id = $1
+	`, runID, message, summaryJSON, finishedAt)
+	if err != nil {
+		return SyncRun{}, err
+	}
+	_, _ = service.db.Exec(ctx, `
+		UPDATE data_sources
+		SET status = 'online', table_count = $2, last_sync_time = $3, updated_at = now()
+		WHERE id = $1
+	`, item.ID, summary.TablesUpserted, finishedAt)
+
+	return SyncRun{
+		ID:           runID,
+		DataSourceID: item.ID,
+		Status:       "succeeded",
+		StartedAt:    startedAt.Format(time.RFC3339),
+		FinishedAt:   finishedAt.Format(time.RFC3339),
+		Message:      message,
+		Summary:      runSummary,
 	}, nil
 }
 
