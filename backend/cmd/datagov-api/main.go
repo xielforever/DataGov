@@ -24,6 +24,7 @@ import (
 	"datagov/backend/internal/platform/drift/balancer"
 	"datagov/backend/internal/platform/redisx"
 	"datagov/backend/internal/platform/server"
+	"datagov/backend/internal/platform/tokenbroker"
 	"datagov/backend/internal/platform/vault"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -100,10 +101,27 @@ func run(args []string) error {
 	if err := iamService.Bootstrap(ctx); err != nil {
 		return err
 	}
+	// Token Broker：HMAC-SHA256 JWT 签发/验证器。
+	// 当 DATAGOV_TOKEN_BROKER_SECRET 配置时构造；nil 时 vault/drift 回退到静态 token。
+	var tokenBroker *tokenbroker.Broker
+	if cfg.TokenBrokerSecret != "" {
+		tb, err := tokenbroker.NewBroker(cfg.TokenBrokerSecret, cfg.TokenBrokerTTL, logger)
+		if err != nil {
+			logger.Warn("token broker construction failed; vault/drift will fall back to static tokens", "error", err)
+		} else {
+			tokenBroker = tb
+			logger.Info("token broker configured", "ttl", cfg.TokenBrokerTTL)
+		}
+	}
+
 	// Vault (mini-vault) client：仅当 DATAGOV_VAULT_ENABLED=true 时构造。
 	var vaultClient *vault.Client
 	if cfg.Vault.Enabled {
-		vaultClient = vault.NewClient(cfg.Vault.Address, cfg.Vault.Token, logger)
+		if tokenBroker != nil {
+			vaultClient = vault.NewClientWithBroker(cfg.Vault.Address, cfg.Vault.Token, logger, tokenBroker)
+		} else {
+			vaultClient = vault.NewClient(cfg.Vault.Address, cfg.Vault.Token, logger)
+		}
 		logger.Info("vault client configured", "addr", cfg.Vault.Address)
 	}
 
@@ -111,7 +129,12 @@ func run(args []string) error {
 	// 在每次调用时由服务层从 drift_instances 表解析传入。
 	// 始终构造：DataGov 始终连 Drift（含 provision 自动握手——该流程发生在「还没有 token」时，
 	// 必须能调 Drift 公开端点 /api/v1/federation/handshake）。DataGov 直连仅作概念预留，不设计不编码。
-	driftClient := drift.NewClient(logger)
+	var driftClient *drift.Client
+	if tokenBroker != nil {
+		driftClient = drift.NewClientWithBroker(logger, tokenBroker)
+	} else {
+		driftClient = drift.NewClient(logger)
+	}
 	logger.Info("drift client configured (federation HTTP layer)")
 
 	// Drift 联邦负载均衡策略（plan_drift_load_balancing.md）：
@@ -121,7 +144,7 @@ func run(args []string) error {
 	lbPolicy := lbRegistry.Default(cfg.Drift.LoadBalancingPolicy)
 	logger.Info("drift lb policy", "policy", lbPolicy.Name(), "configured", cfg.Drift.LoadBalancingPolicy)
 
-		metadataService := metadata.NewService(dbPool, cfg.Sample, logger, vaultClient, driftClient, lbPolicy, cfg.Drift.DriftOnlyTest)
+	metadataService := metadata.NewService(dbPool, cfg.Sample, logger, vaultClient, driftClient, lbPolicy, cfg.Drift.DriftOnlyTest, cfg.Drift.DriftProxyMode, cfg.CredentialMasterKey)
 	if err := metadataService.Bootstrap(ctx); err != nil {
 		return err
 	}
@@ -155,6 +178,7 @@ func run(args []string) error {
 		VaultClient: vaultClient,
 		DriftClient: driftClient,
 		Balancer:    lbPolicy,
+		TokenBroker: tokenBroker,
 	})
 
 	httpServer := &http.Server{

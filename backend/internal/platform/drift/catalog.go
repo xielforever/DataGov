@@ -168,7 +168,16 @@ func firstString(values map[string]any, keys ...string) string {
 }
 
 func (c *Client) authorizedRequest(ctx context.Context, inst Instance, method, url string, body []byte) ([]byte, int, error) {
-	if inst.Token == "" {
+	authToken := inst.Token
+	if c.broker != nil {
+		token, expiresAt, err := c.broker.Sign(ctx, "drift", "drift:execute")
+		if err != nil {
+			return nil, 0, fmt.Errorf("drift token broker sign failed: %w", err)
+		}
+		authToken = token
+		c.logger.Info("drift authorized request using broker token", "expires_at", expiresAt)
+	}
+	if authToken == "" {
 		return nil, 0, fmt.Errorf("drift instance %s token not configured", inst.ID)
 	}
 	var reader io.Reader
@@ -179,7 +188,7 @@ func (c *Client) authorizedRequest(ctx context.Context, inst Instance, method, u
 	if err != nil {
 		return nil, 0, err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+inst.Token)
+	httpReq.Header.Set("Authorization", "Bearer "+authToken)
 	if len(body) > 0 {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}

@@ -21,6 +21,7 @@ import (
 	"datagov/backend/internal/platform/drift/balancer"
 	"datagov/backend/internal/platform/httpx"
 	"datagov/backend/internal/platform/idutil"
+	"datagov/backend/internal/platform/tokenbroker"
 	"datagov/backend/internal/platform/vault"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,6 +37,9 @@ type Dependencies struct {
 	DriftClient *drift.Client // nil = 不向 Drift 注册连接
 	// Balancer Drift 联邦负载均衡策略；nil = 不启用（testViaDrift 退到 sequential）。
 	Balancer balancer.Policy
+	// TokenBroker signs and verifies HMAC-SHA256 JWT tokens for service-to-service identity.
+	// nil = 未配置（DATAGOV_TOKEN_BROKER_SECRET 为空）；消费端应优雅回退。
+	TokenBroker *tokenbroker.Broker
 }
 
 type Server struct {
@@ -57,17 +61,26 @@ func New(deps Dependencies) *Server {
 	}
 
 	server := &Server{
-		deps: deps,
-		mux:  http.NewServeMux(),
-		iam:  iam.NewService(deps.DB, deps.Config.Auth, deps.Logger),
+		deps:   deps,
+		mux:    http.NewServeMux(),
+		iam:    iam.NewService(deps.DB, deps.Config.Auth, deps.Logger),
 		assets: assets.NewService(deps.DB),
 	}
-	server.metadata = metadata.NewService(deps.DB, deps.Config.Sample, deps.Logger, deps.VaultClient, deps.DriftClient, deps.Balancer, deps.Config.Drift.DriftOnlyTest)
+	server.metadata = metadata.NewService(deps.DB, deps.Config.Sample, deps.Logger, deps.VaultClient, deps.DriftClient, deps.Balancer, deps.Config.Drift.DriftOnlyTest, deps.Config.Drift.DriftProxyMode, deps.Config.CredentialMasterKey)
 	server.development = development.NewService(deps.DB, deps.Logger, deps.DriftClient, metadata.DriftExecutionAdapter{Service: server.metadata})
 	server.ai = ai.NewService(deps.DB, deps.Config.AI, deps.Logger, deps.Redis)
 	server.approvals = approvals.NewService(deps.DB)
 	server.system = systemmod.NewService(deps.DB)
 	server.tagdict = tagdict.NewService(deps.DB)
+	if deps.Config.TokenBrokerSecret != "" {
+		tb, err := tokenbroker.NewBroker(deps.Config.TokenBrokerSecret, deps.Config.TokenBrokerTTL, deps.Logger)
+		if err != nil {
+			deps.Logger.Warn("token broker construction failed; service-to-service token support disabled", "error", err)
+		} else {
+			server.deps.TokenBroker = tb
+			deps.Logger.Info("token broker configured", "ttl", deps.Config.TokenBrokerTTL)
+		}
+	}
 	server.routes()
 	return server
 }
@@ -142,12 +155,12 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/v1/development/orchestrations", server.handleCreateOrchestration)
 	server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}", server.handleGetOrchestration)
 	server.mux.HandleFunc("PUT /api/v1/development/orchestrations/{id}", server.handleUpdateOrchestration)
-		server.mux.HandleFunc("DELETE /api/v1/development/orchestrations/{id}", server.handleDeleteOrchestration)
-		server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/run", server.handleRunOrchestration)
-		server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/stop", server.handleStopOrchestration)
-		server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/status", server.handleUpdateOrchestrationStatus)
-		server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-nodes", server.handleListDagNodes)
-		server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-run-history", server.handleListDagRunHistory)
+	server.mux.HandleFunc("DELETE /api/v1/development/orchestrations/{id}", server.handleDeleteOrchestration)
+	server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/run", server.handleRunOrchestration)
+	server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/stop", server.handleStopOrchestration)
+	server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/status", server.handleUpdateOrchestrationStatus)
+	server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-nodes", server.handleListDagNodes)
+	server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-run-history", server.handleListDagRunHistory)
 	// Task Development — DAG runs
 	server.mux.HandleFunc("GET /api/v1/development/orch/dag-runs", server.handleListDagRuns)
 	server.mux.HandleFunc("POST /api/v1/development/orch/dag-runs", server.handleTriggerDagRun)
@@ -160,24 +173,24 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/toggle", server.handleToggleSchedule)
 	server.mux.HandleFunc("GET /api/v1/development/schedules/{id}/tasks", server.handleListScheduleTasks)
 	server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/tasks", server.handleAddScheduleTask)
-		server.mux.HandleFunc("DELETE /api/v1/development/schedules/{id}/tasks/{taskId}", server.handleRemoveScheduleTask)
-		server.mux.HandleFunc("GET /api/v1/development/schedule-overview", server.handleScheduleOverview)
-		server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/status", server.handleUpdateScheduleStatus)
-		server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/run", server.handleRunSchedule)
-		server.mux.HandleFunc("GET /api/v1/development/schedule-dependencies", server.handleListScheduleDependencies)
-		server.mux.HandleFunc("GET /api/v1/development/schedule-calendars", server.handleListScheduleCalendars)
-		server.mux.HandleFunc("GET /api/v1/development/schedule-backfills", server.handleListScheduleBackfills)
-		server.mux.HandleFunc("POST /api/v1/development/schedule-backfills", server.handleCreateScheduleBackfill)
+	server.mux.HandleFunc("DELETE /api/v1/development/schedules/{id}/tasks/{taskId}", server.handleRemoveScheduleTask)
+	server.mux.HandleFunc("GET /api/v1/development/schedule-overview", server.handleScheduleOverview)
+	server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/status", server.handleUpdateScheduleStatus)
+	server.mux.HandleFunc("POST /api/v1/development/schedules/{id}/run", server.handleRunSchedule)
+	server.mux.HandleFunc("GET /api/v1/development/schedule-dependencies", server.handleListScheduleDependencies)
+	server.mux.HandleFunc("GET /api/v1/development/schedule-calendars", server.handleListScheduleCalendars)
+	server.mux.HandleFunc("GET /api/v1/development/schedule-backfills", server.handleListScheduleBackfills)
+	server.mux.HandleFunc("POST /api/v1/development/schedule-backfills", server.handleCreateScheduleBackfill)
 	// Task Development — ops
 	server.mux.HandleFunc("GET /api/v1/development/ops/instances", server.handleListOpsInstances)
 	server.mux.HandleFunc("POST /api/v1/development/ops/instances/{id}/rerun", server.handleRerunInstance)
 	server.mux.HandleFunc("POST /api/v1/development/ops/instances/{id}/stop", server.handleStopInstance)
 	server.mux.HandleFunc("GET /api/v1/development/ops/alerts", server.handleListOpsAlerts)
-		server.mux.HandleFunc("GET /api/v1/development/ops/queues", server.handleListOpsQueues)
-		server.mux.HandleFunc("GET /api/v1/development/ops/overview", server.handleOpsOverview)
-		server.mux.HandleFunc("GET /api/v1/development/ops/recovery-plans", server.handleListRecoveryPlans)
-		server.mux.HandleFunc("POST /api/v1/development/ops/recovery-plans/{id}/status", server.handleUpdateRecoveryPlanStatus)
-		server.mux.HandleFunc("POST /api/v1/development/ops/alerts/{id}/status", server.handleUpdateAlertStatus)
+	server.mux.HandleFunc("GET /api/v1/development/ops/queues", server.handleListOpsQueues)
+	server.mux.HandleFunc("GET /api/v1/development/ops/overview", server.handleOpsOverview)
+	server.mux.HandleFunc("GET /api/v1/development/ops/recovery-plans", server.handleListRecoveryPlans)
+	server.mux.HandleFunc("POST /api/v1/development/ops/recovery-plans/{id}/status", server.handleUpdateRecoveryPlanStatus)
+	server.mux.HandleFunc("POST /api/v1/development/ops/alerts/{id}/status", server.handleUpdateAlertStatus)
 	// Task Development — logs & notifications
 	server.mux.HandleFunc("GET /api/v1/development/logs", server.handleListTaskLogs)
 	server.mux.HandleFunc("GET /api/v1/development/notifications", server.handleListTaskNotifications)
@@ -453,20 +466,20 @@ type taskOpsAlertRow struct {
 }
 
 type taskResourceQueueRow struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Status        string    `json:"status"`
-	Running       int       `json:"running"`
-	Waiting       int       `json:"waiting"`
-	Capacity      int       `json:"capacity"`
-	AvailableSlots int      `json:"availableSlots"`
-	MaxSlots      int       `json:"maxSlots"`
-	QueueType     string    `json:"queueType"`
-	CurrentLoad   int       `json:"currentLoad"`
-	Description   string    `json:"description"`
-	Owner         string    `json:"owner"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Status         string    `json:"status"`
+	Running        int       `json:"running"`
+	Waiting        int       `json:"waiting"`
+	Capacity       int       `json:"capacity"`
+	AvailableSlots int       `json:"availableSlots"`
+	MaxSlots       int       `json:"maxSlots"`
+	QueueType      string    `json:"queueType"`
+	CurrentLoad    int       `json:"currentLoad"`
+	Description    string    `json:"description"`
+	Owner          string    `json:"owner"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 type taskScheduleTaskRow struct {
@@ -1917,13 +1930,13 @@ func (server *Server) handleQualityMonitorOverview(w http.ResponseWriter, r *htt
 	}
 
 	httpx.Success(w, map[string]any{
-		"totalRules":    totalRules,
-		"activeRules":   activeRules,
-		"failedRules":   failedRules,
-		"alertCount":    alertCount,
-		"passRate":      passRate,
+		"totalRules":     totalRules,
+		"activeRules":    activeRules,
+		"failedRules":    failedRules,
+		"alertCount":     alertCount,
+		"passRate":       passRate,
 		"trendDirection": "stable",
-		"lastCheckAt":   time.Now().UTC().Format(time.RFC3339),
+		"lastCheckAt":    time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
@@ -1933,8 +1946,8 @@ func (server *Server) handleQualityMonitorTrends(w http.ResponseWriter, r *http.
 	for i := 6; i >= 0; i-- {
 		date := now.AddDate(0, 0, -i).Format("2006-01-02")
 		trends = append(trends, map[string]any{
-			"date":      date,
-			"passRate":  82.0 + float64(i)*1.5,
+			"date":       date,
+			"passRate":   82.0 + float64(i)*1.5,
 			"checkCount": 100 + i*10,
 		})
 	}
@@ -2138,12 +2151,12 @@ func (server *Server) handleExportQualityReport(w http.ResponseWriter, r *http.R
 		return
 	}
 	httpx.Success(w, map[string]any{
-		"id":        row.ID,
-		"name":      row.Name,
-		"period":    row.Period,
-		"format":    "pdf",
+		"id":         row.ID,
+		"name":       row.Name,
+		"period":     row.Period,
+		"format":     "pdf",
 		"exportedAt": time.Now().UTC().Format(time.RFC3339),
-		"exportUrl": "/exports/" + row.ID + ".pdf",
+		"exportUrl":  "/exports/" + row.ID + ".pdf",
 	})
 }
 
@@ -2216,7 +2229,7 @@ func (server *Server) handleSecurityLevelOverview(w http.ResponseWriter, r *http
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM security_level_assets`).Scan(&assetCount)
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM security_level_reviews WHERE status = 'pending'`).Scan(&reviewCount)
 	httpx.Success(w, map[string]any{
-		"totalRules":    ruleCount,
+		"totalRules":       ruleCount,
 		"classifiedAssets": assetCount,
 		"pendingReviews":   reviewCount,
 		"highLevelCount":   0,
@@ -2458,12 +2471,12 @@ func (server *Server) handleDataMaskOverview(w http.ResponseWriter, r *http.Requ
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM data_mask_policies`).Scan(&policyCount)
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM data_mask_rules`).Scan(&ruleCount)
 	httpx.Success(w, map[string]any{
-		"totalPolicies":   policyCount,
-		"activePolicies":  0,
-		"totalRules":      ruleCount,
-		"coveredFields":   0,
-		"validationRate":  98.5,
-		"lastAppliedAt":   time.Now().UTC().AddDate(0, 0, -1).Format(time.RFC3339),
+		"totalPolicies":  policyCount,
+		"activePolicies": 0,
+		"totalRules":     ruleCount,
+		"coveredFields":  0,
+		"validationRate": 98.5,
+		"lastAppliedAt":  time.Now().UTC().AddDate(0, 0, -1).Format(time.RFC3339),
 	})
 }
 
@@ -2561,11 +2574,11 @@ func (server *Server) handleAccessControlOverview(w http.ResponseWriter, r *http
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM access_grants WHERE status = 'active'`).Scan(&grantCount)
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM access_risks WHERE status = 'open'`).Scan(&riskCount)
 	httpx.Success(w, map[string]any{
-		"totalPolicies":     policyCount,
-		"activeGrants":      grantCount,
-		"pendingApps":       appCount,
-		"openRisks":         riskCount,
-		"complianceRate":    94.2,
+		"totalPolicies":  policyCount,
+		"activeGrants":   grantCount,
+		"pendingApps":    appCount,
+		"openRisks":      riskCount,
+		"complianceRate": 94.2,
 	})
 }
 
@@ -2707,12 +2720,12 @@ func (server *Server) handleAuditLogOverview(w http.ResponseWriter, r *http.Requ
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM audit_risks WHERE status = 'open'`).Scan(&riskCount)
 	_ = server.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM audit_exports`).Scan(&exportCount)
 	httpx.Success(w, map[string]any{
-		"totalEvents":      eventCount,
-		"todayEvents":      0,
-		"highRiskEvents":   0,
-		"openRisks":        riskCount,
-		"retentionDays":    90,
-		"lastExportAt":     time.Now().UTC().AddDate(0, 0, -7).Format(time.RFC3339),
+		"totalEvents":    eventCount,
+		"todayEvents":    0,
+		"highRiskEvents": 0,
+		"openRisks":      riskCount,
+		"retentionDays":  90,
+		"lastExportAt":   time.Now().UTC().AddDate(0, 0, -7).Format(time.RFC3339),
 	})
 }
 

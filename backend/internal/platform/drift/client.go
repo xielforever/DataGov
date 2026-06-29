@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"datagov/backend/internal/platform/tokenbroker"
 )
 
 // ErrConnectionNotFound 表示在 Drift 连接列表中未找到按 name 定位的连接。
@@ -49,12 +51,14 @@ var (
 	ErrHandshakeRateLimited = errors.New("drift handshake rate limited")
 )
 
-// Client 是 Drift 数据面的 HTTP 客户端（纯 HTTP 层，联邦多实例）。
-// 不持有实例列表与凭据；每个方法调用时由服务层传入具体 Instance（endpoint+token）。
-type Client struct {
-	httpClient *http.Client
-	logger     *slog.Logger
-}
+	// Client 是 Drift 数据面的 HTTP 客户端（纯 HTTP 层，联邦多实例）。
+	// 不持有实例列表与凭据；每个方法调用时由服务层传入具体 Instance（endpoint+token）。
+	// broker 非 nil 时，所有对外请求优先使用 Token Broker 签发的 JWT 而非 inst.Token。
+	type Client struct {
+		httpClient *http.Client
+		logger     *slog.Logger
+		broker     *tokenbroker.Broker
+	}
 
 // NewClient 构造无状态 HTTP 客户端。实例身份（endpoint+token）在每次方法调用时通过 Instance 传入。
 func NewClient(logger *slog.Logger) *Client {
@@ -67,6 +71,16 @@ func NewClient(logger *slog.Logger) *Client {
 		},
 		logger: logger,
 	}
+}
+
+// NewClientWithBroker 构造使用 Token Broker 的 HTTP 客户端。
+// broker 非 nil 时，所有对外请求优先使用 Token Broker 签发的 JWT（scope: drift:execute），
+// 而非 Instance.Token 静态 token。
+// 保留 [NewClient] 作为向后兼容的不带 broker 的构造方式。
+func NewClientWithBroker(logger *slog.Logger, broker *tokenbroker.Broker) *Client {
+	c := NewClient(logger)
+	c.broker = broker
+	return c
 }
 
 // normalizeAddress 去尾斜杠，空串原样返回（bootstrap 灌默认实例时用）。
@@ -117,38 +131,24 @@ type HandshakeRequest struct {
 // RegisterConnection 调用指定实例的 POST /api/v1/connections 注册连接，成功返回 201 响应。
 func (c *Client) RegisterConnection(ctx context.Context, inst Instance, req CreateConnectionRequest) (ConnectionResponse, error) {
 	var resp ConnectionResponse
-	if inst.Token == "" {
-		return resp, fmt.Errorf("drift instance %s token not configured", inst.ID)
-	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return resp, err
 	}
 
 	url := inst.Endpoint + "/api/v1/connections"
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	respBody, status, err := c.authorizedRequest(ctx, inst, http.MethodPost, url, body)
 	if err != nil {
 		return resp, err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+inst.Token)
-	httpReq.Header.Set("Content-Type", "application/json")
-
-	httpResp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return resp, fmt.Errorf("drift register connection failed: %w", err)
-	}
-	defer httpResp.Body.Close()
-
-	respBody, _ := io.ReadAll(httpResp.Body)
-	if httpResp.StatusCode == http.StatusCreated {
+	if status == http.StatusCreated {
 		if err := json.Unmarshal(respBody, &resp); err != nil {
 			return resp, fmt.Errorf("drift response decode failed: %w", err)
 		}
 		return resp, nil
 	}
 
-	// 鉴权/scope 失败等：返回带状态码的错误，便于上层降级判断。
-	return resp, fmt.Errorf("drift register connection error %d: %s", httpResp.StatusCode, string(respBody))
+	return resp, fmt.Errorf("drift register connection error %d: %s", status, string(respBody))
 }
 
 // FindConnectionByName 按 name 在指定实例的连接列表中定位连接。
@@ -169,31 +169,19 @@ func (c *Client) FindConnectionByName(ctx context.Context, inst Instance, name s
 
 // ListConnections 调用指定实例的 GET /api/v1/connections，返回当前 actor 可见的连接列表。
 func (c *Client) ListConnections(ctx context.Context, inst Instance) ([]ConnectionResponse, error) {
-	if inst.Token == "" {
-		return nil, fmt.Errorf("drift instance %s token not configured", inst.ID)
-	}
 	url := inst.Endpoint + "/api/v1/connections"
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	body, status, err := c.authorizedRequest(ctx, inst, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+inst.Token)
-
-	httpResp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("drift list connections failed: %w", err)
-	}
-	defer httpResp.Body.Close()
-
-	respBody, _ := io.ReadAll(httpResp.Body)
-	if httpResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("drift list connections error %d: %s", httpResp.StatusCode, string(respBody))
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("drift list connections error %d: %s", status, string(body))
 	}
 
 	var envelope struct {
 		Items []ConnectionResponse `json:"items"`
 	}
-	if err := json.Unmarshal(respBody, &envelope); err != nil {
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("drift list connections decode failed: %w", err)
 	}
 	return envelope.Items, nil
@@ -202,27 +190,15 @@ func (c *Client) ListConnections(ctx context.Context, inst Instance) ([]Connecti
 // TestConnection 调用指定实例的 POST /api/v1/connections/:id/test（需 connections:read scope）。
 // 成功返回 nil；Drift 侧 ping 失败或鉴权失败返回 error。
 func (c *Client) TestConnection(ctx context.Context, inst Instance, connID int64) error {
-	if inst.Token == "" {
-		return fmt.Errorf("drift instance %s token not configured", inst.ID)
-	}
 	url := fmt.Sprintf("%s/api/v1/connections/%d/test", inst.Endpoint, connID)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+	body, status, err := c.authorizedRequest(ctx, inst, http.MethodPost, url, nil)
 	if err != nil {
 		return err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+inst.Token)
-
-	httpResp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return fmt.Errorf("drift test connection failed: %w", err)
-	}
-	defer httpResp.Body.Close()
-
-	respBody, _ := io.ReadAll(httpResp.Body)
-	if httpResp.StatusCode == http.StatusOK {
+	if status == http.StatusOK {
 		return nil
 	}
-	return fmt.Errorf("drift test connection error %d: %s", httpResp.StatusCode, string(respBody))
+	return fmt.Errorf("drift test connection error %d: %s", status, string(body))
 }
 
 // DeleteConnectionByName 删除指定实例中按 name 定位的连接。
@@ -238,24 +214,15 @@ func (c *Client) DeleteConnectionByName(ctx context.Context, inst Instance, name
 		return err // 解析失败（ListConnections 出错/鉴权失败等），交调用方记日志
 	}
 	url := fmt.Sprintf("%s/api/v1/connections/%d", inst.Endpoint, conn.ID)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, url, nil)
+	body, status, err := c.authorizedRequest(ctx, inst, http.MethodDelete, url, nil)
 	if err != nil {
 		return err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+inst.Token)
 
-	httpResp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return fmt.Errorf("drift delete connection failed: %w", err)
-	}
-	defer httpResp.Body.Close()
-
-	// 200 成功；404 视为已删除（并发/重复解绑），均幂等返回 nil。
-	if httpResp.StatusCode == http.StatusOK || httpResp.StatusCode == http.StatusNotFound {
+	if status == http.StatusOK || status == http.StatusNotFound {
 		return nil
 	}
-	respBody, _ := io.ReadAll(httpResp.Body)
-	return fmt.Errorf("drift delete connection error %d: %s", httpResp.StatusCode, string(respBody))
+	return fmt.Errorf("drift delete connection error %d: %s", status, string(body))
 }
 
 // DriftHealth 是 Drift 数据面 /health 探活的精简结果。
