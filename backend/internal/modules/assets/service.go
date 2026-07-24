@@ -1112,6 +1112,10 @@ func (service *Service) findAsset(ctx context.Context, idOrName string) (Asset, 
 	return item, err
 }
 
+func (service *Service) ListAssetColumns(ctx context.Context, tableID string) ([]AssetColumn, error) {
+	return service.assetColumns(ctx, tableID)
+}
+
 func (service *Service) assetColumns(ctx context.Context, assetID string) ([]AssetColumn, error) {
 	rows, err := service.db.Query(ctx, `
 		SELECT name, data_type, comment, is_primary, is_sensitive, standard_code, quality_score::float8

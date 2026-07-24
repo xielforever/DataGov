@@ -438,6 +438,19 @@ func (service *Service) ListUserRiskAccounts(ctx context.Context) ([]RiskAccount
 	return items, rows.Err()
 }
 
+func (service *Service) GetUserRiskAccount(ctx context.Context, id string) (RiskAccount, error) {
+	row := service.db.QueryRow(ctx, `
+		SELECT id, username, risk_type, severity, status, to_char(detected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), evidence
+		FROM iam_user_risk_accounts
+		WHERE id = $1
+	`, id)
+	var item RiskAccount
+	if err := row.Scan(&item.ID, &item.Username, &item.RiskType, &item.Severity, &item.Status, &item.DetectedAt, &item.Evidence); err != nil {
+		return RiskAccount{}, err
+	}
+	return item, nil
+}
+
 func (service *Service) UpdateUserRiskAccountStatus(ctx context.Context, id string, status string) (RiskAccount, error) {
 	status = normalizeRiskStatus(status)
 	commandTag, err := service.db.Exec(ctx, `
@@ -685,6 +698,19 @@ func (service *Service) RoleRisks(ctx context.Context, roleID string) ([]RoleRis
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func (service *Service) GetRoleRisk(ctx context.Context, id string) (RoleRisk, error) {
+	row := service.db.QueryRow(ctx, `
+		SELECT id, role_id, title, severity, status, to_char(detected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), evidence
+		FROM iam_role_risks
+		WHERE id = $1
+	`, id)
+	var item RoleRisk
+	if err := row.Scan(&item.ID, &item.RoleID, &item.Title, &item.Severity, &item.Status, &item.DetectedAt, &item.Evidence); err != nil {
+		return RoleRisk{}, err
+	}
+	return item, nil
 }
 
 func (service *Service) UpdateRoleRiskStatus(ctx context.Context, id string, status string) (RoleRisk, error) {

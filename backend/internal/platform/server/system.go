@@ -261,6 +261,64 @@ func (server *Server) handleUpdateRoleRiskStatus(w http.ResponseWriter, r *http.
 	httpx.Success(w, item)
 }
 
+func (server *Server) handleGetUserRiskAccount(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
+		return
+	}
+	item, err := server.iam.GetUserRiskAccount(r.Context(), r.PathValue("id"))
+	if err != nil {
+		server.writeSystemError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
+func (server *Server) handleUpdateUserRiskAccount(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
+		return
+	}
+	var request statusUpdateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid risk account update request")
+		return
+	}
+	item, err := server.iam.UpdateUserRiskAccountStatus(r.Context(), r.PathValue("id"), request.Status)
+	if err != nil {
+		server.writeSystemError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
+func (server *Server) handleGetRoleRisk(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
+		return
+	}
+	item, err := server.iam.GetRoleRisk(r.Context(), r.PathValue("id"))
+	if err != nil {
+		server.writeSystemError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
+func (server *Server) handleUpdateRoleRisk(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
+		return
+	}
+	var request statusUpdateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid role risk update request")
+		return
+	}
+	item, err := server.iam.UpdateRoleRiskStatus(r.Context(), r.PathValue("id"), request.Status)
+	if err != nil {
+		server.writeSystemError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
 func (server *Server) handleSystemOrgOverview(w http.ResponseWriter, r *http.Request) {
 	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
 		return

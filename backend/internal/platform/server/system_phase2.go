@@ -424,6 +424,74 @@ func (server *Server) handleUpdateNotificationTemplateStatus(w http.ResponseWrit
 	httpx.Success(w, item)
 }
 
+func (server *Server) handleCreateNotificationTemplate(w http.ResponseWriter, r *http.Request) {
+	profile, ok := server.requirePermission(w, r, "system:manage")
+	if !ok {
+		return
+	}
+	var request systemmod.CreateNotificationTemplateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid notification template request")
+		return
+	}
+	item, err := server.system.CreateNotificationTemplate(r.Context(), request, systemActor(profile, r))
+	if err != nil {
+		server.writeSystemModuleError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
+func (server *Server) handleGetNotificationTemplate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
+		return
+	}
+	items, err := server.system.NotificationTemplates(r.Context(), systemmod.NotificationQuery{})
+	if err != nil {
+		server.writeSystemModuleError(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	for _, item := range items {
+		if item.ID == id {
+			httpx.Success(w, item)
+			return
+		}
+	}
+	httpx.Error(w, http.StatusNotFound, 404, "系统管理对象不存在")
+}
+
+func (server *Server) handleUpdateNotificationTemplate(w http.ResponseWriter, r *http.Request) {
+	profile, ok := server.requirePermission(w, r, "system:manage")
+	if !ok {
+		return
+	}
+	var request systemmod.UpdateNotificationTemplateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid notification template request")
+		return
+	}
+	item, err := server.system.UpdateNotificationTemplate(r.Context(), r.PathValue("id"), request, systemActor(profile, r))
+	if err != nil {
+		server.writeSystemModuleError(w, err)
+		return
+	}
+	httpx.Success(w, item)
+}
+
+func (server *Server) handleDeleteNotificationTemplate(w http.ResponseWriter, r *http.Request) {
+	profile, ok := server.requirePermission(w, r, "system:manage")
+	if !ok {
+		return
+	}
+	err := server.system.DeleteNotificationTemplate(r.Context(), r.PathValue("id"), systemActor(profile, r))
+	if err != nil {
+		server.writeSystemModuleError(w, err)
+		return
+	}
+	httpx.Success(w, nil)
+}
+
 func (server *Server) handleNotificationSubscriptions(w http.ResponseWriter, r *http.Request) {
 	if _, ok := server.requirePermission(w, r, "system:manage"); !ok {
 		return

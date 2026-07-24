@@ -196,6 +196,18 @@ func (server *Server) handleAssetLineage(w http.ResponseWriter, r *http.Request)
 	httpx.Success(w, item)
 }
 
+func (server *Server) handleListAssetTableColumns(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "assets:catalog:read"); !ok {
+		return
+	}
+	columns, err := server.assets.ListAssetColumns(r.Context(), r.PathValue("tableId"))
+	if err != nil {
+		server.writeAssetsError(w, err)
+		return
+	}
+	httpx.Success(w, columns)
+}
+
 func (server *Server) handleAssetMap(w http.ResponseWriter, r *http.Request) {
 	if _, ok := server.requirePermission(w, r, "assets:catalog:read"); !ok {
 		return

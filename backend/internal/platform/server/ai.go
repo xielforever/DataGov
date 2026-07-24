@@ -275,8 +275,140 @@ func (server *Server) handleAiObservability(w http.ResponseWriter, r *http.Reque
 	httpx.Success(w, overview)
 }
 
+func (server *Server) handleListAiPromptTemplates(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:assistant:use"); !ok {
+		return
+	}
+
+	items, err := server.ai.ListPromptTemplates(r.Context())
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, items)
+}
+
+func (server *Server) handleCreateAiPromptTemplate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:assistant:use"); !ok {
+		return
+	}
+
+	var request ai.CreatePromptTemplateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid ai prompt template request")
+		return
+	}
+
+	template, err := server.ai.CreatePromptTemplate(r.Context(), request)
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, template)
+}
+
+func (server *Server) handleUpdateAiPromptTemplate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:assistant:use"); !ok {
+		return
+	}
+
+	var request ai.UpdatePromptTemplateRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "invalid ai prompt template request")
+		return
+	}
+
+	template, err := server.ai.UpdatePromptTemplate(r.Context(), r.PathValue("id"), request)
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, template)
+}
+
+func (server *Server) handleDeleteAiPromptTemplate(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:assistant:use"); !ok {
+		return
+	}
+
+	if err := server.ai.DeletePromptTemplate(r.Context(), r.PathValue("id")); err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, map[string]bool{"success": true})
+}
+
+func (server *Server) handleListAiQuotaPolicies(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:quota:manage"); !ok {
+		return
+	}
+
+	items, err := server.ai.ListQuotaPolicies(r.Context())
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, items)
+}
+
+func (server *Server) handleCreateAiQuotaPolicy(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:quota:manage"); !ok {
+		return
+	}
+
+	var req ai.CreateQuotaPolicyRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "无效的配额策略请求")
+		return
+	}
+
+	policy, err := server.ai.CreateQuotaPolicy(r.Context(), req)
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, policy)
+}
+
+func (server *Server) handleUpdateAiQuotaPolicy(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:quota:manage"); !ok {
+		return
+	}
+
+	var req ai.UpdateQuotaPolicyRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "无效的配额策略请求")
+		return
+	}
+
+	policy, err := server.ai.UpdateQuotaPolicy(r.Context(), r.PathValue("id"), req)
+	if err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, policy)
+}
+
+func (server *Server) handleDeleteAiQuotaPolicy(w http.ResponseWriter, r *http.Request) {
+	if _, ok := server.requirePermission(w, r, "ai:quota:manage"); !ok {
+		return
+	}
+
+	if err := server.ai.DeleteQuotaPolicy(r.Context(), r.PathValue("id")); err != nil {
+		server.writeAiError(w, err)
+		return
+	}
+	httpx.Success(w, map[string]bool{"success": true})
+}
+
 func (server *Server) writeAiError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ai.ErrPromptTemplateNotFound):
+		httpx.Error(w, http.StatusNotFound, 404, "AI 提示模板不存在")
+	case errors.Is(err, ai.ErrQuotaPolicyNotFound):
+		httpx.Error(w, http.StatusNotFound, 404, "AI 配额策略不存在")
+	case errors.Is(err, ai.ErrQuotaPolicyConflict):
+		httpx.Error(w, http.StatusConflict, 409, "已存在相同范围与主体的配额策略")
 	case errors.Is(err, ai.ErrQuestionRequired):
 		httpx.Error(w, http.StatusBadRequest, 400, "AI 问题不能为空")
 	case errors.Is(err, ai.ErrCapabilityNotFound):

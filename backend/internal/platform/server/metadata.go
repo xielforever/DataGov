@@ -200,7 +200,7 @@ func (server *Server) handleListDriftInstances(w http.ResponseWriter, r *http.Re
 	if _, ok := server.requirePermission(w, r, "metadata:data_sources:read"); !ok {
 		return
 	}
-		items, err := server.metadata.ListDriftInstances(r.Context())
+	items, err := server.metadata.ListDriftInstances(r.Context())
 	if err != nil {
 		server.deps.Logger.Error("list drift instances failed", "error", err)
 		httpx.Error(w, http.StatusInternalServerError, 500, "Drift 实例查询失败")

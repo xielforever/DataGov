@@ -19,18 +19,22 @@ import (
 	"datagov/backend/internal/platform/idutil"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
 var (
-	ErrCapabilityNotFound    = errors.New("ai capability not found")
-	ErrConversationNotFound  = errors.New("ai conversation not found")
-	ErrQuestionRequired      = errors.New("ai question is required")
-	ErrProviderNotConfigured = errors.New("ai provider is not configured")
-	ErrProviderUnavailable   = errors.New("ai provider unavailable")
-	ErrRateLimited           = errors.New("ai request rate limited")
-	ErrQuotaExceeded         = errors.New("ai quota exceeded")
+	ErrCapabilityNotFound     = errors.New("ai capability not found")
+	ErrConversationNotFound   = errors.New("ai conversation not found")
+	ErrQuestionRequired       = errors.New("ai question is required")
+	ErrProviderNotConfigured  = errors.New("ai provider is not configured")
+	ErrProviderUnavailable    = errors.New("ai provider unavailable")
+	ErrRateLimited            = errors.New("ai request rate limited")
+	ErrQuotaExceeded          = errors.New("ai quota exceeded")
+	ErrPromptTemplateNotFound = errors.New("ai prompt template not found")
+	ErrQuotaPolicyNotFound    = errors.New("ai quota policy not found")
+	ErrQuotaPolicyConflict    = errors.New("ai quota policy with same scope and subject already exists")
 )
 
 type Service struct {
@@ -238,6 +242,31 @@ type AssistantResponse struct {
 	ToolCalls      []ToolCall     `json:"toolCalls"`
 }
 
+type PromptTemplate struct {
+	ID           string `json:"id"`
+	Code         string `json:"code"`
+	CapabilityID string `json:"capabilityId"`
+	Version      int    `json:"version"`
+	Template     string `json:"template"`
+	Status       string `json:"status"`
+	UpdatedBy    string `json:"updatedBy"`
+	CreatedAt    string `json:"createdAt"`
+	UpdatedAt    string `json:"updatedAt"`
+}
+
+type CreatePromptTemplateRequest struct {
+	Code         string `json:"code"`
+	CapabilityID string `json:"capabilityId"`
+	Template     string `json:"template"`
+}
+
+type UpdatePromptTemplateRequest struct {
+	Code         *string `json:"code,omitempty"`
+	CapabilityID *string `json:"capabilityId,omitempty"`
+	Template     *string `json:"template,omitempty"`
+	Status       *string `json:"status,omitempty"`
+}
+
 type anthropicMessagesRequest struct {
 	Model     string             `json:"model"`
 	MaxTokens int                `json:"max_tokens"`
@@ -278,6 +307,32 @@ type quotaPolicy struct {
 	DailyQuotaTokens         int
 	UserRateLimitPerMinute   int
 	GlobalRateLimitPerMinute int
+}
+
+type QuotaPolicy struct {
+	ID                       string `json:"id"`
+	Scope                    string `json:"scope"`
+	Subject                  string `json:"subject"`
+	DailyTokenQuota          int    `json:"dailyTokenQuota"`
+	UserRateLimitPerMinute   int    `json:"userRateLimitPerMinute"`
+	GlobalRateLimitPerMinute int    `json:"globalRateLimitPerMinute"`
+	Status                   string `json:"status"`
+	CreatedAt                string `json:"createdAt"`
+	UpdatedAt                string `json:"updatedAt"`
+}
+
+type CreateQuotaPolicyRequest struct {
+	Scope                    string `json:"scope"`
+	Subject                  string `json:"subject"`
+	DailyTokenQuota          int    `json:"dailyTokenQuota"`
+	UserRateLimitPerMinute   int    `json:"userRateLimitPerMinute"`
+	GlobalRateLimitPerMinute int    `json:"globalRateLimitPerMinute"`
+}
+
+type UpdateQuotaPolicyRequest struct {
+	DailyTokenQuota          *int `json:"dailyTokenQuota,omitempty"`
+	UserRateLimitPerMinute   *int `json:"userRateLimitPerMinute,omitempty"`
+	GlobalRateLimitPerMinute *int `json:"globalRateLimitPerMinute,omitempty"`
 }
 
 type toolCatalogItem struct {
@@ -1032,6 +1087,107 @@ func (service *Service) normalizeQuotaPolicy(policy quotaPolicy) quotaPolicy {
 	return policy
 }
 
+func (service *Service) ListQuotaPolicies(ctx context.Context) ([]QuotaPolicy, error) {
+	rows, err := service.db.Query(ctx, `
+		SELECT id, scope, subject, daily_token_quota, user_rate_limit_per_minute, global_rate_limit_per_minute,
+		       status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+		       to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+		FROM ai_quota_policies
+		ORDER BY scope ASC, subject ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]QuotaPolicy, 0)
+	for rows.Next() {
+		var item QuotaPolicy
+		if err := rows.Scan(&item.ID, &item.Scope, &item.Subject, &item.DailyTokenQuota,
+			&item.UserRateLimitPerMinute, &item.GlobalRateLimitPerMinute,
+			&item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (service *Service) CreateQuotaPolicy(ctx context.Context, req CreateQuotaPolicyRequest) (QuotaPolicy, error) {
+	policyID := idutil.New("ai_qp")
+	_, err := service.db.Exec(ctx, `
+		INSERT INTO ai_quota_policies (id, scope, subject, daily_token_quota, user_rate_limit_per_minute, global_rate_limit_per_minute, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 'active', now(), now())
+	`, policyID, req.Scope, req.Subject, req.DailyTokenQuota, req.UserRateLimitPerMinute, req.GlobalRateLimitPerMinute)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return QuotaPolicy{}, ErrQuotaPolicyConflict
+		}
+		return QuotaPolicy{}, err
+	}
+	return service.GetQuotaPolicy(ctx, policyID)
+}
+
+func (service *Service) GetQuotaPolicy(ctx context.Context, id string) (QuotaPolicy, error) {
+	var item QuotaPolicy
+	err := service.db.QueryRow(ctx, `
+		SELECT id, scope, subject, daily_token_quota, user_rate_limit_per_minute, global_rate_limit_per_minute,
+		       status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+		       to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+		FROM ai_quota_policies
+		WHERE id = $1
+	`, id).Scan(&item.ID, &item.Scope, &item.Subject, &item.DailyTokenQuota,
+		&item.UserRateLimitPerMinute, &item.GlobalRateLimitPerMinute,
+		&item.Status, &item.CreatedAt, &item.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return QuotaPolicy{}, ErrQuotaPolicyNotFound
+	}
+	return item, err
+}
+
+func (service *Service) UpdateQuotaPolicy(ctx context.Context, id string, req UpdateQuotaPolicyRequest) (QuotaPolicy, error) {
+	existing, err := service.GetQuotaPolicy(ctx, id)
+	if err != nil {
+		return QuotaPolicy{}, err
+	}
+
+	dailyQuota := existing.DailyTokenQuota
+	userRateLimit := existing.UserRateLimitPerMinute
+	globalRateLimit := existing.GlobalRateLimitPerMinute
+
+	if req.DailyTokenQuota != nil {
+		dailyQuota = *req.DailyTokenQuota
+	}
+	if req.UserRateLimitPerMinute != nil {
+		userRateLimit = *req.UserRateLimitPerMinute
+	}
+	if req.GlobalRateLimitPerMinute != nil {
+		globalRateLimit = *req.GlobalRateLimitPerMinute
+	}
+
+	_, err = service.db.Exec(ctx, `
+		UPDATE ai_quota_policies
+		SET daily_token_quota = $1, user_rate_limit_per_minute = $2, global_rate_limit_per_minute = $3, updated_at = now()
+		WHERE id = $4
+	`, dailyQuota, userRateLimit, globalRateLimit, id)
+	if err != nil {
+		return QuotaPolicy{}, err
+	}
+	return service.GetQuotaPolicy(ctx, id)
+}
+
+func (service *Service) DeleteQuotaPolicy(ctx context.Context, id string) error {
+	tag, err := service.db.Exec(ctx, `DELETE FROM ai_quota_policies WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrQuotaPolicyNotFound
+	}
+	return nil
+}
+
 func (service *Service) checkQuotaAndRateLimit(ctx context.Context, userID string, estimatedTokens int) error {
 	policy, err := service.quotaPolicy(ctx, userID)
 	if err != nil {
@@ -1133,6 +1289,102 @@ func (service *Service) aiRedisKey(parts ...string) string {
 		safeParts = append(safeParts, replacer.Replace(strings.TrimSpace(part)))
 	}
 	return prefix + strings.Join(safeParts, ":")
+}
+
+func (service *Service) ListPromptTemplates(ctx context.Context) ([]PromptTemplate, error) {
+	rows, err := service.db.Query(ctx, `
+		SELECT id, code, capability_id, version, template, status, updated_by,
+			to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+			to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+		FROM ai_prompt_templates
+		ORDER BY code ASC, version DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]PromptTemplate, 0)
+	for rows.Next() {
+		var item PromptTemplate
+		if err := rows.Scan(&item.ID, &item.Code, &item.CapabilityID, &item.Version, &item.Template, &item.Status, &item.UpdatedBy, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (service *Service) CreatePromptTemplate(ctx context.Context, req CreatePromptTemplateRequest) (PromptTemplate, error) {
+	id := idutil.New("ai_pt")
+	_, err := service.db.Exec(ctx, `
+		INSERT INTO ai_prompt_templates (id, code, capability_id, version, template, status, updated_by, created_at, updated_at)
+		VALUES ($1, $2, $3, 1, $4, 'active', 'system', now(), now())
+	`, id, req.Code, req.CapabilityID, req.Template)
+	if err != nil {
+		return PromptTemplate{}, err
+	}
+	return service.getPromptTemplateByID(ctx, id)
+}
+
+func (service *Service) getPromptTemplateByID(ctx context.Context, id string) (PromptTemplate, error) {
+	var item PromptTemplate
+	err := service.db.QueryRow(ctx, `
+		SELECT id, code, capability_id, version, template, status, updated_by,
+			to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+			to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+		FROM ai_prompt_templates
+		WHERE id = $1
+	`, id).Scan(&item.ID, &item.Code, &item.CapabilityID, &item.Version, &item.Template, &item.Status, &item.UpdatedBy, &item.CreatedAt, &item.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PromptTemplate{}, ErrPromptTemplateNotFound
+	}
+	return item, err
+}
+
+func (service *Service) UpdatePromptTemplate(ctx context.Context, id string, req UpdatePromptTemplateRequest) (PromptTemplate, error) {
+	existing, err := service.getPromptTemplateByID(ctx, id)
+	if err != nil {
+		return PromptTemplate{}, err
+	}
+
+	code := existing.Code
+	if req.Code != nil {
+		code = *req.Code
+	}
+	capabilityID := existing.CapabilityID
+	if req.CapabilityID != nil {
+		capabilityID = *req.CapabilityID
+	}
+	template := existing.Template
+	if req.Template != nil {
+		template = *req.Template
+	}
+	status := existing.Status
+	if req.Status != nil {
+		s := *req.Status
+		if s == "active" || s == "inactive" {
+			status = s
+		}
+	}
+
+	_, err = service.db.Exec(ctx, `
+		UPDATE ai_prompt_templates SET code = $1, capability_id = $2, template = $3, status = $4, updated_at = now()
+		WHERE id = $5
+	`, code, capabilityID, template, status, id)
+	if err != nil {
+		return PromptTemplate{}, err
+	}
+	return service.getPromptTemplateByID(ctx, id)
+}
+
+func (service *Service) DeletePromptTemplate(ctx context.Context, id string) error {
+	_, err := service.getPromptTemplateByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	_, err = service.db.Exec(ctx, `DELETE FROM ai_prompt_templates WHERE id = $1`, id)
+	return err
 }
 
 func (service *Service) systemPrompt(ctx context.Context, capability Capability, preferences Preference) (string, string, int) {

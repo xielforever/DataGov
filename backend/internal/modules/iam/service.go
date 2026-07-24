@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,10 +20,13 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid username or password")
-	ErrUnauthorized       = errors.New("unauthorized")
-	ErrInactiveUser       = errors.New("inactive user")
-	ErrProtectedRole      = errors.New("protected role cannot be modified")
+	ErrInvalidCredentials  = errors.New("invalid username or password")
+	ErrUnauthorized        = errors.New("unauthorized")
+	ErrInactiveUser        = errors.New("inactive user")
+	ErrProtectedRole       = errors.New("protected role cannot be modified")
+	ErrDuplicateUsername   = errors.New("username already exists")
+	ErrDuplicateEmail      = errors.New("email already registered")
+	ErrInvalidResetToken   = errors.New("invalid or expired reset token")
 )
 
 const PermissionPlatformAll = "platform:*"
@@ -218,6 +222,82 @@ func (service *Service) Bootstrap(ctx context.Context) error {
 		ON CONFLICT DO NOTHING
 	`, userID)
 	return err
+}
+
+type RegisterRequest struct {
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	Email     string `json:"email"`
+	RealName  string `json:"realName"`
+}
+
+type RegisterResponse struct {
+	ID        string `json:"id"`
+	Username  string `json:"username"`
+	RealName  string `json:"realName"`
+	Email     string `json:"email"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"createdAt"`
+}
+
+func (service *Service) Register(ctx context.Context, request RegisterRequest) (RegisterResponse, error) {
+	username := strings.TrimSpace(request.Username)
+	password := request.Password
+	email := strings.TrimSpace(request.Email)
+	realName := strings.TrimSpace(request.RealName)
+
+	if username == "" || password == "" {
+		return RegisterResponse{}, errors.New("用户名和密码不能为空")
+	}
+
+	if email == "" {
+		return RegisterResponse{}, errors.New("邮箱不能为空")
+	}
+
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return RegisterResponse{}, err
+	}
+
+	var existingID string
+	err = service.db.QueryRow(ctx, `SELECT id FROM iam_users WHERE username = $1`, username).Scan(&existingID)
+	if err == nil {
+		return RegisterResponse{}, ErrDuplicateUsername
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return RegisterResponse{}, err
+	}
+
+	err = service.db.QueryRow(ctx, `SELECT id FROM iam_users WHERE email = $1 AND email != ''`, email).Scan(&existingID)
+	if err == nil {
+		return RegisterResponse{}, ErrDuplicateEmail
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return RegisterResponse{}, err
+	}
+
+	userID := idutil.New("user")
+
+	if realName == "" {
+		realName = username
+	}
+
+	_, err = service.db.Exec(ctx, `
+		INSERT INTO iam_users (id, username, password_hash, real_name, email, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'active', now(), now())
+	`, userID, username, string(passwordHash), realName, email)
+	if err != nil {
+		return RegisterResponse{}, err
+	}
+
+	return RegisterResponse{
+		ID:        userID,
+		Username:  username,
+		RealName:  realName,
+		Email:     email,
+		Status:    "active",
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}, nil
 }
 
 func (service *Service) Login(ctx context.Context, request LoginRequest, meta RequestMeta) (LoginResponse, error) {
@@ -461,6 +541,81 @@ func permissionMatches(granted string, required string) bool {
 		return strings.HasPrefix(required, prefix)
 	}
 	return false
+}
+
+func (service *Service) InitiatePasswordReset(ctx context.Context, email string) (string, error) {
+	var userID string
+	err := service.db.QueryRow(ctx, `SELECT id FROM iam_users WHERE username = $1`, email).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil // Don't leak user existence
+	}
+	if err != nil {
+		return "", err
+	}
+
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return "", err
+	}
+	rawToken := hex.EncodeToString(tokenBytes)
+	tokenHash := hashToken(rawToken)
+	tokenID := idutil.New("prt")
+
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+
+	if _, err := service.db.Exec(ctx, `
+		INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3, $4)
+	`, tokenID, userID, tokenHash, expiresAt); err != nil {
+		return "", err
+	}
+
+	return rawToken, nil
+}
+
+func (service *Service) ResetPassword(ctx context.Context, token string, newPassword string) error {
+	var userID, tokenID string
+	var expiresAt time.Time
+	err := service.db.QueryRow(ctx, `
+		SELECT id, user_id, expires_at
+		FROM password_reset_tokens
+		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+	`, hashToken(token)).Scan(&tokenID, &userID, &expiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidResetToken
+	}
+	if err != nil {
+		return err
+	}
+
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	tx, err := service.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	if _, err = tx.Exec(ctx, `UPDATE iam_users SET password_hash = $1, updated_at = now() WHERE id = $2`, string(passwordHash), userID); err != nil {
+		return err
+	}
+
+	if _, err = tx.Exec(ctx, `UPDATE password_reset_tokens SET used_at = now() WHERE id = $1`, tokenID); err != nil {
+		return err
+	}
+
+	if _, err = tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
 func hashToken(token string) string {

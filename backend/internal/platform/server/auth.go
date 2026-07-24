@@ -8,6 +8,102 @@ import (
 	"datagov/backend/internal/platform/httpx"
 )
 
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type forgotPasswordResponse struct {
+	Message    string `json:"message"`
+	ResetToken string `json:"resetToken"`
+}
+
+type resetPasswordRequest struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"newPassword"`
+}
+
+type resetPasswordResponse struct {
+	Message string `json:"message"`
+}
+
+func (server *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var request forgotPasswordRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "请求格式不正确")
+		return
+	}
+	if request.Email == "" {
+		httpx.Error(w, http.StatusBadRequest, 400, "请输入邮箱地址")
+		return
+	}
+
+	rawToken, err := server.iam.InitiatePasswordReset(r.Context(), request.Email)
+	if err != nil {
+		server.deps.Logger.Error("forgot password failed", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, 500, "服务异常，请稍后重试")
+		return
+	}
+
+	// Per security best practice: always return the same message regardless of user existence
+	message := "重置密码链接已发送至您的邮箱"
+	resp := forgotPasswordResponse{Message: message}
+	if rawToken != "" {
+		resp.ResetToken = rawToken
+	}
+	httpx.Success(w, resp)
+}
+
+func (server *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
+	var request resetPasswordRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "请求格式不正确")
+		return
+	}
+	if request.Token == "" || request.NewPassword == "" {
+		httpx.Error(w, http.StatusBadRequest, 400, "参数不完整")
+		return
+	}
+	if len(request.NewPassword) < 8 {
+		httpx.Error(w, http.StatusBadRequest, 400, "密码长度至少 8 位")
+		return
+	}
+
+	if err := server.iam.ResetPassword(r.Context(), request.Token, request.NewPassword); err != nil {
+		if errors.Is(err, iam.ErrInvalidResetToken) {
+			httpx.Error(w, http.StatusBadRequest, 400, "重置链接已过期或无效")
+			return
+		}
+		server.deps.Logger.Error("reset password failed", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, 500, "服务异常，请稍后重试")
+		return
+	}
+
+	httpx.Success(w, resetPasswordResponse{Message: "密码重置成功"})
+}
+
+func (server *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	var request iam.RegisterRequest
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		httpx.Error(w, http.StatusBadRequest, 400, "无效的注册请求")
+		return
+	}
+
+	response, err := server.iam.Register(r.Context(), request)
+	if err != nil {
+		switch {
+		case errors.Is(err, iam.ErrDuplicateUsername):
+			httpx.Error(w, http.StatusConflict, 409, "用户名已存在")
+		case errors.Is(err, iam.ErrDuplicateEmail):
+			httpx.Error(w, http.StatusConflict, 409, "邮箱已被注册")
+		default:
+			server.deps.Logger.Error("register user failed", "error", err)
+			httpx.Error(w, http.StatusBadRequest, 400, err.Error())
+		}
+		return
+	}
+	httpx.Success(w, response)
+}
+
 func (server *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var request iam.LoginRequest
 	if err := httpx.DecodeJSON(r, &request); err != nil {

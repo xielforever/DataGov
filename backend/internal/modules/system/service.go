@@ -228,6 +228,29 @@ type NotificationMessage struct {
 	Summary    string `json:"summary"`
 }
 
+type CreateNotificationTemplateRequest struct {
+	Name      string   `json:"name"`
+	Code      string   `json:"code"`
+	Scene     string   `json:"scene"`
+	Channel   string   `json:"channel"`
+	Status    string   `json:"status"`
+	Priority  string   `json:"priority"`
+	Owner     string   `json:"owner"`
+	Variables []string `json:"variables"`
+	Content   string   `json:"content"`
+}
+
+type UpdateNotificationTemplateRequest struct {
+	Name      string   `json:"name"`
+	Code      string   `json:"code"`
+	Scene     string   `json:"scene"`
+	Channel   string   `json:"channel"`
+	Priority  string   `json:"priority"`
+	Owner     string   `json:"owner"`
+	Variables []string `json:"variables"`
+	Content   string   `json:"content"`
+}
+
 type NotificationQuery struct {
 	Keyword    string
 	Status     string
@@ -798,6 +821,83 @@ func (service *Service) UpdateNotificationTemplateStatus(ctx context.Context, id
 	return item, nil
 }
 
+func (service *Service) CreateNotificationTemplate(ctx context.Context, request CreateNotificationTemplateRequest, actor Actor) (NotificationTemplate, error) {
+	id := idutil.New("nt")
+	rawVariables, _ := json.Marshal(request.Variables)
+	status := normalizeTemplateStatus(request.Status)
+	if status == "" {
+		status = "enabled"
+	}
+	priority := normalizePriority(request.Priority)
+	owner := firstNonEmpty(actor.Name, request.Owner, "系统管理员")
+	_, err := service.db.Exec(ctx, `
+		INSERT INTO notification_templates (id, name, code, scene, channel, status, priority, owner, variables, content)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+	`, id, request.Name, request.Code, request.Scene, request.Channel, status, priority, owner, string(rawVariables), request.Content)
+	if err != nil {
+		return NotificationTemplate{}, err
+	}
+	_ = service.RecordAudit(ctx, actor, "system.notification.template.created", "notification_template", id, map[string]any{
+		"module":     "消息通知",
+		"objectName": request.Name,
+		"detail":     "创建通知模板",
+		"risk":       "normal",
+		"status":     "success",
+	})
+	return service.findNotificationTemplate(ctx, id)
+}
+
+func (service *Service) UpdateNotificationTemplate(ctx context.Context, id string, request UpdateNotificationTemplateRequest, actor Actor) (NotificationTemplate, error) {
+	current, err := service.findNotificationTemplate(ctx, id)
+	if err != nil {
+		return NotificationTemplate{}, err
+	}
+	rawVariables, _ := json.Marshal(request.Variables)
+	priority := normalizePriority(request.Priority)
+	owner := firstNonEmpty(actor.Name, request.Owner, current.Owner)
+	tag, err := service.db.Exec(ctx, `
+		UPDATE notification_templates
+		SET name = $2, code = $3, scene = $4, channel = $5, priority = $6, owner = $7, variables = $8::jsonb, content = $9, updated_at = now()
+		WHERE id = $1
+	`, id, request.Name, request.Code, request.Scene, request.Channel, priority, owner, string(rawVariables), request.Content)
+	if err != nil {
+		return NotificationTemplate{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return NotificationTemplate{}, ErrNotFound
+	}
+	_ = service.RecordAudit(ctx, actor, "system.notification.template.updated", "notification_template", id, map[string]any{
+		"module":     "消息通知",
+		"objectName": request.Name,
+		"detail":     "更新通知模板",
+		"risk":       "normal",
+		"status":     "success",
+	})
+	return service.findNotificationTemplate(ctx, id)
+}
+
+func (service *Service) DeleteNotificationTemplate(ctx context.Context, id string, actor Actor) error {
+	item, err := service.findNotificationTemplate(ctx, id)
+	if err != nil {
+		return err
+	}
+	tag, err := service.db.Exec(ctx, `DELETE FROM notification_templates WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	_ = service.RecordAudit(ctx, actor, "system.notification.template.deleted", "notification_template", id, map[string]any{
+		"module":     "消息通知",
+		"objectName": item.Name,
+		"detail":     "删除通知模板",
+		"risk":       "normal",
+		"status":     "success",
+	})
+	return nil
+}
+
 func (service *Service) NotificationSubscriptions(ctx context.Context, templateID string) ([]NotificationSubscription, error) {
 	rows, err := service.db.Query(ctx, `
 		SELECT id, template_id, subscriber, scope, channels, quiet_time, status, hit_count
@@ -1242,6 +1342,9 @@ func actionLabel(value string) string {
 		"system.config.param.status.updated":          "更新配置参数状态",
 		"system.runtime_switch.status.updated":        "更新运行开关状态",
 		"system.config.change.status.updated":         "更新配置变更状态",
+		"system.notification.template.created":         "创建通知模板",
+		"system.notification.template.updated":         "更新通知模板",
+		"system.notification.template.deleted":         "删除通知模板",
 		"system.notification.template.status.updated": "更新通知模板状态",
 		"system.notification.message.status.updated":  "更新通知消息状态",
 	}
