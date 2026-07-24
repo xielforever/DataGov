@@ -286,6 +286,8 @@ offlineXxx(id); // POST   /resource/{id}/offline
 
 ## Backend (Go)
 
+> 📁 详见 `backend/AGENTS.md` — Go 专属的模块提取模式、迁移规范、handler 架构。
+
 The Go backend at `backend/` is a **stdlib HTTP server** with modular service architecture.
 
 ### Architecture
@@ -398,3 +400,39 @@ chore: commit pre-existing worktree changes
 - Drift integration is federated: `DATAGOV_DRIFT_*` env vars configure the Drift API client
 - Self-signed certs in `.cert/` are gitignored — each dev generates their own
 - `sidebarCollapsed` state in `App.tsx` uses `lg:ml-16` vs `lg:ml-64` — any sidebar width change must update both values
+
+## Project Control System Learnings
+
+### 1. Quick agents over unspecified-high for module extraction
+
+When splitting handler extractions, `quick` category agents completed in 1-3 minutes each, while `unspecified-high` (Sisyphus-Junior via Go proxy) got stuck for 5+ minutes with no output. Use 3 parallel quick agents (proxy file + handler file + removal) for extraction tasks.
+
+### 2. Parallel extraction pattern
+
+For extracting inline handlers from `server.go` into modules, the proven pattern is 2 parallel quick agents (create proxy handlers in `platform/server/X.go`, create actual implementations in `modules/X/handlers.go`) followed by 1 quick agent (remove code from `server.go` + wire imports/fields/init).
+
+### 3. Type mismatch handling
+
+When service.go row types don't match server.go row types (e.g., security module), define types directly in `handlers.go` at package level rather than adapting handler logic. Pure extraction means ZERO logic changes.
+
+### 4. Migration gap check
+
+Migration 000015 was missing (jumped from 000014 to 000016). Created placeholder to fill gap. Check for migration sequence gaps before adding new migrations.
+
+### 5. Test pattern for concrete pgxpool.Pool
+
+Define an interface (poolIface or Pool) matching `Exec`/`Query`/`QueryRow`, change `Service.db` from concrete `*pgxpool.Pool` to interface, then use pgxmock for table-driven tests.
+
+### 6. E2E edge case template
+
+- Auth guard: no login → only login form visible
+- Empty state: page renders with no data
+- Navigation: sidebar click through 3 pages, verify URL + heading
+
+### 7. Error audit pattern
+
+Scan all `httpx.Error` calls across 18 handler files. Categories: Chinese ✅, English (inconsistent), Mixed (Chinese+English), Dynamic (variable). Found 357 calls, 13% English.
+
+### 8. Go handler naming convention
+
+Handlers in `modules/X/handlers.go` use PascalCase `HandleXxx` (exported), proxy handlers in `platform/server/X.go` use camelCase `handleXxx` (unexported, matching original server.go names).
