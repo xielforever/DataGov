@@ -1,0 +1,25 @@
+Task: Wire service module into server.go
+Date: 2026-06-28
+
+Changes made to backend/internal/platform/server/server.go:
+1. Added import: "datagov/backend/internal/modules/service" (line 16)
+2. Added field: service *service.Service (line 53)
+3. Added init: server.service = service.New(deps.DB) (line 73)
+4. Added 7 routes before handleNotFound (lines 345-351)
+
+Verification results:
+
+$ go vet ./backend/internal/platform/server/...
+(exit 0, no output)
+
+$ go build ./backend/...
+(exit 0, no output)
+
+Module wiring confirmed via grep:
+  Line 16:  "datagov/backend/internal/modules/service"      (import)
+  Line 53:  service     *service.Service                     (struct field)
+  Line 73:  server.service = service.New(deps.DB)            (initialization)
+  Lines 345-351: 7 HandleFunc routes                        (routes)
+
+GO VET: PASS
+GO BUILD: PASS

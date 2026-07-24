@@ -1,0 +1,9 @@
+=== RUN   TestNew
+--- PASS: TestNew (0.00s)
+=== RUN   TestService_DBField
+--- PASS: TestService_DBField (0.00s)
+=== RUN   TestService_TableExists
+    service_test.go:41: DATAGOV_DATABASE_URL not set — skipping integration test
+--- SKIP: TestService_TableExists (0.00s)
+PASS
+ok  	datagov/backend/internal/modules/service	0.016s

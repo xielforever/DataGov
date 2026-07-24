@@ -1,0 +1,8 @@
+Task: Harden CI pipeline in .github/workflows/ci.yml
+
+Changes applied:
+1. Removed `continue-on-error: true` from frontend-lint TypeScript type check step
+2. Added `frontend-tests` job (runs `npx vitest run`) between frontend-lint and e2e-tests
+3. Updated frontend-build `needs` from nothing to `[frontend-lint, frontend-tests]`
+
+Verification: `npx vitest run` — 7 test files, 31 tests, all passed ✓

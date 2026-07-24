@@ -1,0 +1,37 @@
+=== APPROVALS ROUTE VERIFICATION REPORT ===
+Date: 2026-06-28
+Task: Verify and fix approvals route wiring in server.go
+Result: ROUTES ALREADY WIRED — NO CHANGES NEEDED
+
+=== FINDINGS ===
+
+1. Route registration in server.go (line 200-201):
+   - GET  /api/v1/approvals            → server.handleListApprovals
+   - POST /api/v1/approvals/{id}/process → server.handleProcessApproval
+   Both routes are registered in the routes() function.
+
+2. Handler file exists:
+   - backend/internal/platform/server/approvals.go (56 lines)
+   - handleListApprovals() — requires "approvals:requests:read" permission
+   - handleProcessApproval() — requires "approvals:requests:process" permission
+
+3. Service module exists:
+   - backend/internal/modules/approvals/ (imported at server.go line 12)
+   - Service initialized in New() at server.go line 68
+
+4. Frontend API calls (src/services/api.ts):
+   - fetchApprovals()  → GET  /approvals  → proxy → GET  /api/v1/approvals
+   - processApproval() → POST /approvals/{id}/process → POST /api/v1/approvals/{id}/process
+   Both match the registered routes.
+
+5. Build verification:
+   - go build ./backend/... → PASS (clean, no errors)
+
+6. Runtime verification:
+   - curl GET http://localhost:8091/api/v1/approvals → HTTP 401 (unauthorized)
+     This confirms the route is matched and handler executed (auth middleware).
+     A missing route would return HTTP 404 with "API route not found".
+
+=== CONCLUSION ===
+All approval routes the frontend calls are already registered in server.go.
+No missing routes found. No commit needed.

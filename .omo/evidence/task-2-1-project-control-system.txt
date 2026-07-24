@@ -1,0 +1,41 @@
+=== Task 2-1: modules/quality/ Go Package Skeleton ===
+Date: 2026-06-28
+
+=== Deliverable ===
+backend/internal/modules/quality/service.go
+
+=== Contents ===
+- Package: quality
+- Service struct with db *pgxpool.Pool field
+- New(pool *pgxpool.Pool) *Service constructor
+- 7 row types with db struct tags matching migration 000016 columns:
+  - qualityRuleRow (14 columns: id, name, category, severity, data_source,
+    table_name, field_name, check_expression, threshold, schedule, description,
+    status, created_at, updated_at)
+  - qualityTemplateRow (5 columns: id, name, category, template, created_at)
+  - qualityCheckBatchRow (6 columns: id, name, rule_ids, schedule, status, created_at)
+  - qualityCheckIssueRow (9 columns: id, batch_id, rule_id, table_name, field_name,
+    issue_desc, severity, status, created_at)
+  - qualityMonitorAlertRow (7 columns: id, rule_id, alert_type, message, severity,
+    status, created_at)
+  - qualityReportRow (6 columns: id, name, period, domains, status, created_at)
+  - qualityMetricRow (10 columns: id, name, code, category, unit, formula,
+    description, owner, created_at, updated_at)
+
+=== Verification ===
+Command: /usr/local/go/bin/go vet ./backend/internal/modules/quality/
+Exit code: 0
+Output: (clean)
+
+Command: /usr/local/go/bin/go build ./backend/...
+Exit code: 0
+Output: (clean)
+
+=== Pattern Followed ===
+- Same import pattern as backend/internal/modules/metadata/datasource.go
+- Same package-level constructor style (New with pool injection)
+- Same Service struct pattern with db *pgxpool.Pool
+- Same module path prefix datagov/backend/internal/modules/
+
+=== Result ===
+PASS

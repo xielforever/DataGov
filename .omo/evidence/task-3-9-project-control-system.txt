@@ -1,0 +1,35 @@
+# Task 3-9: AI Quota Policies CRUD
+
+## Changes Made
+
+### 1. `backend/internal/modules/ai/service.go`
+- Added `ErrQuotaPolicyNotFound` and `ErrQuotaPolicyConflict` error sentinels
+- Added `QuotaPolicy` struct (public, JSON-tagged) for API responses
+- Added `CreateQuotaPolicyRequest` and `UpdateQuotaPolicyRequest` types
+- Added service methods:
+  - `ListQuotaPolicies(ctx) ([]QuotaPolicy, error)` — lists all policies
+  - `GetQuotaPolicy(ctx, id) (QuotaPolicy, error)` — get single policy by ID
+  - `CreateQuotaPolicy(ctx, req) (QuotaPolicy, error)` — insert new policy
+  - `UpdateQuotaPolicy(ctx, id, req) (QuotaPolicy, error)` — partial update of numeric fields
+  - `DeleteQuotaPolicy(ctx, id) error` — delete by ID, returns ErrQuotaPolicyNotFound if missing
+- Added `pgconn` import for unique violation detection (code "23505")
+
+### 2. `backend/internal/platform/server/ai.go`
+- Added handlers:
+  - `handleListAiQuotaPolicies` — GET
+  - `handleCreateAiQuotaPolicy` — POST
+  - `handleUpdateAiQuotaPolicy` — PUT
+  - `handleDeleteAiQuotaPolicy` — DELETE
+- All handlers require `ai:quota:manage` permission
+- Added `ErrQuotaPolicyNotFound` and `ErrQuotaPolicyConflict` cases to `writeAiError`
+
+### 3. `backend/internal/platform/server/server.go`
+- Registered routes:
+  - `GET /api/v1/ai/quota-policies`
+  - `POST /api/v1/ai/quota-policies`
+  - `PUT /api/v1/ai/quota-policies/{id}`
+  - `DELETE /api/v1/ai/quota-policies/{id}`
+
+### Verification
+- `go vet ./...` — PASS
+- `go build ./...` — PASS

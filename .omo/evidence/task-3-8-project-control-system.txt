@@ -1,0 +1,34 @@
+Task 3.8 — Add CRUD routes for ai_prompt_templates
+====================================================
+
+Date: 2026-06-29
+
+Changes Made:
+
+1. backend/internal/modules/ai/service.go
+   - Added ErrPromptTemplateNotFound error var
+   - Added ErrQuotaPolicyNotFound and ErrQuotaPolicyConflict error vars (pre-existing missing defs)
+   - Added PromptTemplate, CreatePromptTemplateRequest, UpdatePromptTemplateRequest types
+   - Added ListPromptTemplates(ctx) service method
+   - Added CreatePromptTemplate(ctx, req) service method
+   - Added getPromptTemplateByID(ctx, id) internal helper
+   - Added UpdatePromptTemplate(ctx, id, req) service method
+   - Added DeletePromptTemplate(ctx, id) service method
+
+2. backend/internal/platform/server/ai.go
+   - Added handleListAiPromptTemplates handler
+   - Added handleCreateAiPromptTemplate handler
+   - Added handleUpdateAiPromptTemplate handler
+   - Added handleDeleteAiPromptTemplate handler
+   - Added ErrPromptTemplateNotFound -> 404 mapping in writeAiError
+
+3. backend/internal/platform/server/server.go
+   - Registered routes:
+     GET    /api/v1/ai/prompt-templates
+     POST   /api/v1/ai/prompt-templates
+     PUT    /api/v1/ai/prompt-templates/{id}
+     DELETE /api/v1/ai/prompt-templates/{id}
+
+Verification:
+  - go vet ./...   : PASS
+  - go build ./... : PASS

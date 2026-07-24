@@ -1,0 +1,27 @@
+Task 3-11 — Add IAM risk account and risk role management routes
+=================================================================
+Date: 2026-06-29
+Status: Completed
+
+Changes made:
+
+1. backend/internal/modules/iam/system.go
+   - Added GetUserRiskAccount(ctx, id) — queries single risk account by ID
+   - Added GetRoleRisk(ctx, id) — queries single role risk by ID
+
+2. backend/internal/platform/server/system.go
+   - Added handleGetUserRiskAccount        — GET individual risk account
+   - Added handleUpdateUserRiskAccount     — PUT individual risk account (status update)
+   - Added handleGetRoleRisk               — GET individual role risk
+   - Added handleUpdateRoleRisk            — PUT individual role risk (status update)
+
+3. backend/internal/platform/server/server.go
+   - Registered 4 new routes:
+     GET  /api/v1/system/iam/risk-accounts/{id}
+     PUT  /api/v1/system/iam/risk-accounts/{id}
+     GET  /api/v1/system/iam/role-risks/{id}
+     PUT  /api/v1/system/iam/role-risks/{id}
+
+Validation:
+   go vet  ./backend/...  — PASS (no output)
+   go build ./backend/... — PASS (no output)

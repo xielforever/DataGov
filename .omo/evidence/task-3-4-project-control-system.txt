@@ -1,0 +1,45 @@
+Task 3.4 - Add missing CRUD routes for security modules
+========================================================
+
+Date: 2026-06-29
+Files modified:
+  - backend/internal/modules/security/handlers.go
+  - backend/internal/platform/server/security.go
+  - backend/internal/platform/server/server.go
+
+Analysis: Audited all 5 security sub-modules for missing CRUD routes.
+
+Module          | Required endpoints                          | Status
+----------------|--------------------------------------------|--------
+Level           | overview, distribution, list/GET/DELETE rule, list assets, list reviews, update review | COMPLETE
+Sensitive scan  | overview, list/create tasks, list rules, list findings, update finding status     | COMPLETE (no missing)
+Data mask       | overview, list/GET policies, list rules, list validations, POST/PUT policy        | COMPLETE
+Access control  | overview, list policies, list applications, list grants, list risks, process app, revoke grant | COMPLETE (no missing)
+Audit log       | overview, list events, list risks, update risk, list/create exports, retention    | COMPLETE (no missing)
+
+Additions made (5 new handlers + 5 proxy methods + 5 routes):
+
+handlers.go:
+  - HandleGetSecurityLevelRule   (GET  /api/v1/security/level-rules/{id})
+  - HandleCreateSecurityLevelRule (POST /api/v1/security/level-rules)
+  - HandleDeleteSecurityLevelRule (DELETE /api/v1/security/level-rules/{id})
+  - HandleCreateDataMaskPolicy    (POST /api/v1/security/data-mask-policies)
+  - HandleUpdateDataMaskPolicy    (PUT  /api/v1/security/data-mask-policies/{id})
+
+security.go:
+  - handleGetSecurityLevelRule
+  - handleCreateSecurityLevelRule
+  - handleDeleteSecurityLevelRule
+  - handleCreateDataMaskPolicy
+  - handleUpdateDataMaskPolicy
+
+server.go routes:
+  - GET    /api/v1/security/level-rules/{id}
+  - POST   /api/v1/security/level-rules
+  - DELETE /api/v1/security/level-rules/{id}
+  - POST   /api/v1/security/data-mask-policies
+  - PUT    /api/v1/security/data-mask-policies/{id}
+
+Verification:
+  - go vet ./backend/...   -> PASS
+  - go build ./backend/... -> PASS

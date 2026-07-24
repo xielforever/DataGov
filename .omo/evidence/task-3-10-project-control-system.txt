@@ -1,0 +1,21 @@
+Task 3.10: Add GET /api/v1/assets/tables/{tableId}/columns nested route for asset columns
+
+Changes made:
+
+1. backend/internal/modules/assets/service.go
+   - Added public ListAssetColumns(ctx, tableID) wrapper around private assetColumns()
+   - @lines 1115-1118
+
+2. backend/internal/platform/server/assets.go
+   - Added handleListAssetTableColumns handler at line 199
+   - Uses requirePermission("assets:catalog:read") consistent with other asset handlers
+   - Calls server.assets.ListAssetColumns() with r.PathValue("tableId")
+
+3. backend/internal/platform/server/server.go
+   - Registered route at line 121:
+     GET /api/v1/assets/tables/{tableId}/columns -> server.handleListAssetTableColumns
+
+Verification:
+- go vet ./internal/modules/assets/: PASS
+- go build ./internal/modules/assets/: PASS
+- Pre-existing build errors in internal/modules/ai/service.go are unrelated

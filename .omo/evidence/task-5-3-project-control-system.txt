@@ -1,0 +1,26 @@
+=== RUN   TestListStandardDefinitions
+=== RUN   TestListStandardDefinitions/returns_multiple_definitions
+=== RUN   TestListStandardDefinitions/returns_empty_slice_when_no_definitions
+--- PASS: TestListStandardDefinitions (0.00s)
+    --- PASS: TestListStandardDefinitions/returns_multiple_definitions (0.00s)
+    --- PASS: TestListStandardDefinitions/returns_empty_slice_when_no_definitions (0.00s)
+=== RUN   TestCreateStandardDefinition
+=== RUN   TestCreateStandardDefinition/creates_standard_definition_with_std_prefix
+--- PASS: TestCreateStandardDefinition (0.00s)
+    --- PASS: TestCreateStandardDefinition/creates_standard_definition_with_std_prefix (0.00s)
+=== RUN   TestOfflineStandardDefinition
+=== RUN   TestOfflineStandardDefinition/offlines_existing_definition
+=== RUN   TestOfflineStandardDefinition/returns_404_when_definition_not_found
+--- PASS: TestOfflineStandardDefinition (0.00s)
+    --- PASS: TestOfflineStandardDefinition/offlines_existing_definition (0.00s)
+    --- PASS: TestOfflineStandardDefinition/returns_404_when_definition_not_found (0.00s)
+=== RUN   TestListStandardMappings
+=== RUN   TestListStandardMappings/returns_mappings_with_standard_ID
+--- PASS: TestListStandardMappings (0.00s)
+    --- PASS: TestListStandardMappings/returns_mappings_with_standard_ID (0.00s)
+=== RUN   TestListCodeSets
+=== RUN   TestListCodeSets/returns_code_sets_with_fields
+--- PASS: TestListCodeSets (0.00s)
+    --- PASS: TestListCodeSets/returns_code_sets_with_fields (0.00s)
+PASS
+ok  	datagov/backend/internal/modules/standard	0.007s

@@ -1,0 +1,13 @@
+Task: Remove security inline code from server.go, wire up security module
+
+Changes made to /data/DataGov/backend/internal/platform/server/server.go:
+
+1. Added import: "datagov/backend/internal/modules/security"
+2. Added struct field: security *security.Service
+3. Added init: server.security = security.New(deps.DB)
+4. Deleted security row types (16 structs: securityLevelRuleRow through auditExportRow)
+5. Deleted security handler functions (handleSecurityLevelOverview through handleAuditRetentionPolicies)
+
+Verification:
+- go vet ./backend/internal/platform/server/...  → exit 0
+- go build ./backend/...                         → exit 0

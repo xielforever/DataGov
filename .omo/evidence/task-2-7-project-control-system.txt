@@ -1,0 +1,43 @@
+# Task 2.7: Server.go cleanup after handler extractions
+
+## Checks performed
+
+### 1. Unused imports
+- `go vet ./backend/internal/platform/server/...` — exit 0, no unused imports
+
+### 2. Missing routes verified (all present)
+- GET /api/v1/metadata/data-sources/{id}/drift-bindings → handleListDataSourceDriftBindings ✓
+- POST /api/v1/metadata/data-sources/{id}/drift-bindings/{instanceId} → handleRegisterDataSourceDriftBinding ✓
+- DELETE /api/v1/metadata/data-sources/{id}/drift-bindings/{instanceId} → handleUnbindDataSourceDriftBinding ✓
+- GET /api/v1/quality/rules → handleListQualityRules ✓
+- GET /api/v1/security/level-overview → handleSecurityLevelOverview ✓
+- GET /api/v1/standard/definitions → handleListStandardDefinitions ✓
+- GET /api/v1/service/apis → handleListServiceApis ✓
+- Service APIs: list/create/get/update/delete (lines 353-357) ✓
+- Service shares: list/create (lines 358-359) ✓
+
+### 3. Route organization (section headers added)
+- Health & Auth
+- IAM
+- Business Domains
+- Assets
+- Metadata
+- System — tag dictionary
+- Development
+- AI
+- Approvals
+- System — users, roles, orgs, operations, config, notifications
+- Home
+- Quality
+- Security
+- Standard
+- Service
+
+### 4. Indentation fixed
+- Lines 156-161 (orchestrations): 3→2 tabs
+- Lines 174-181 (schedules): 3→2 tabs
+- Lines 187-191 (ops): 3→2 tabs
+
+### 5. Build verification
+- `go vet ./backend/internal/platform/server/...` — exit 0 ✓
+- `go build ./backend/...` — exit 0 ✓

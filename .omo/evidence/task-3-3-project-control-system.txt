@@ -1,0 +1,56 @@
+Task 3.3 — Add missing CRUD routes for quality reports and metrics
+
+## Existing State (before changes)
+
+### Quality Report handlers (handlers.go)
+- HandleListQualityRules     ✅ route + proxy + handler
+- HandleCreateQualityRule    ✅ route + proxy + handler
+- HandleUpdateQualityRuleStatus ✅ route + proxy + handler
+- HandleListQualityRuleTemplates ✅ route + proxy + handler
+- HandleListQualityCheckBatches   ✅ route + proxy + handler
+- HandleCreateQualityCheckBatch   ✅ route + proxy + handler
+- HandleListQualityCheckIssues    ✅ route + proxy + handler
+- HandleUpdateQualityIssueStatus  ✅ route + proxy + handler
+- HandleQualityMonitorOverview    ✅ route + proxy + handler
+- HandleQualityMonitorTrends      ✅ route + proxy + handler
+- HandleListQualityMonitorAlerts  ✅ route + proxy + handler
+- HandleQualityMonitorRuleHealth  ✅ route + proxy + handler
+- HandleUpdateQualityMonitorAlertStatus ✅ route + proxy + handler
+- HandleQualityReportOverview     ✅ route + proxy + handler
+- HandleQualityReportTrends       ✅ route + proxy + handler
+- HandleQualityReportDomains      ✅ route + proxy + handler
+- HandleQualityReportIssues       ✅ route + proxy + handler
+- HandleQualityReportRemediation  ✅ route + proxy + handler
+- HandleListQualityReports        ✅ route + proxy + handler
+- HandleCreateQualityReport       ✅ route + proxy + handler
+- HandleGetQualityReport          ❌ EXISTS in handlers.go but NO proxy and NO route
+- HandleExportQualityReport       ✅ route + proxy + handler
+- HandleListQualityMetrics        ✅ route + proxy + handler
+- HandleCreateQualityMetric       ✅ route + proxy + handler
+
+### Quality Metrics (handlers.go)
+- HandleListQualityMetrics  ✅ route + proxy + handler
+- HandleCreateQualityMetric ✅ route + proxy + handler
+- HandleUpdateQualityMetric    ❌ does not exist (not required per minimum spec)
+
+## Changes Made
+
+### 1. backend/internal/platform/server/quality.go
+Added proxy handler handleGetQualityReport that delegates to quality.HandleGetQualityReport.
+
+### 2. backend/internal/platform/server/server.go
+Added route: GET /api/v1/quality/reports/{id} → server.handleGetQualityReport
+
+## What was found missing
+- GET /api/v1/quality/reports/{id} — handler HandleGetQualityReport already existed in
+  modules/quality/handlers.go (line 552-563) with proper SQL query to fetch a single report
+  by ID, but had no proxy in quality.go and no route in server.go.
+
+## What was NOT added (by design)
+- No updateQualityMetricStatus handler: the existing route set (GET/POST for metrics) covers
+  the minimum list/create requirements for metrics per the task spec. If needed later, a
+  POST /api/v1/quality/metrics/{id}/status route with corresponding handler can be added.
+
+## Verification
+- go vet ./backend/...   → pass (exit 0, no output)
+- go build ./backend/...  → pass (exit 0, no output)

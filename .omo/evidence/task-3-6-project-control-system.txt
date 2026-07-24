@@ -1,0 +1,506 @@
+================================================================================
+TASK 3.6 - API Route Audit: api.ts vs Backend Server Routes
+================================================================================
+Date: 2026-06-29
+Audited files:
+  - Frontend: src/services/api.ts (1444 lines, ~270 exported API functions)
+  - Backend:  backend/internal/platform/server/server.go (442 lines, routes() at L90-380)
+
+Legend:
+  ✅ MATCH    — frontend endpoint exists AND backend route exists
+  ❌ FE_NO_BE — frontend calls endpoint that has NO backend route
+  ❌ BE_NO_FE — backend route exists with NO frontend caller
+  ⚠️ METHOD   — HTTP method mismatch
+  ⚠️ PATH     — path pattern mismatch (different params)
+
+================================================================================
+1. AUTH
+================================================================================
+✅ POST  /auth/login                   → POST  /api/v1/auth/login
+✅ GET   /auth/me                      → GET   /api/v1/auth/me
+✅ POST  /auth/logout                  → POST  /api/v1/auth/logout
+
+❌ BE_NO_FE  GET  /api/v1/health       — health endpoint, not in api.ts (used by infra)
+❌ BE_NO_FE  GET  /api/v1/ready        — readiness endpoint, not in api.ts (used by infra)
+
+================================================================================
+2. HOME
+================================================================================
+✅ GET   /home/governance-overview     → GET   /api/v1/home/governance-overview
+
+================================================================================
+3. AI ASSISTANT — All 16 frontend calls MATCH backend 1:1
+================================================================================
+✅ GET   /ai/capabilities
+✅ POST  /ai/assistant/messages
+✅ GET   /ai/conversations
+✅ POST  /ai/conversations
+✅ GET   /ai/conversations/{id}
+✅ PATCH /ai/conversations/{id}
+✅ POST  /ai/conversations/{id}/messages
+✅ POST  /ai/messages/{id}/regenerate
+✅ POST  /ai/messages/{id}/feedback
+✅ POST  /ai/behavior-events
+✅ GET   /ai/preferences
+✅ PUT   /ai/preferences
+✅ POST  /ai/context/preview
+✅ GET   /ai/token-usage
+✅ GET   /ai/tools
+✅ GET   /ai/observability
+
+================================================================================
+4. DASHBOARD — All 4 frontend calls have NO backend route
+================================================================================
+❌ FE_NO_BE  GET  /dashboard/stats
+❌ FE_NO_BE  GET  /dashboard/recent-tables
+❌ FE_NO_BE  GET  /dashboard/quality-trends
+❌ FE_NO_BE  GET  /dashboard/tasks
+
+================================================================================
+5. DATA QUALITY — Frontend has 21 calls, 20 MATCH, 1 has no backend route
+================================================================================
+✅ GET   /quality/rules                → GET   /api/v1/quality/rules
+✅ POST  /quality/rules                → POST  /api/v1/quality/rules
+✅ POST  /quality/rules/{id}/status    → POST  /api/v1/quality/rules/{id}/status
+✅ GET   /quality/rule-templates       → GET   /api/v1/quality/rule-templates
+✅ GET   /quality/check-batches        → GET   /api/v1/quality/check-batches
+✅ POST  /quality/check-batches        → POST  /api/v1/quality/check-batches
+✅ GET   /quality/check-issues         → GET   /api/v1/quality/check-issues
+✅ POST  /quality/check-issues/{id}/status  → POST  /api/v1/quality/check-issues/{id}/status
+✅ GET   /quality/monitor-overview     → GET   /api/v1/quality/monitor-overview
+✅ GET   /quality/monitor-trends       → GET   /api/v1/quality/monitor-trends
+✅ GET   /quality/monitor-alerts       → GET   /api/v1/quality/monitor-alerts
+✅ GET   /quality/monitor-rule-health  → GET   /api/v1/quality/monitor-rule-health
+✅ POST  /quality/monitor-alerts/{id}/status  → POST  /api/v1/quality/monitor-alerts/{id}/status
+✅ GET   /quality/report-overview      → GET   /api/v1/quality/report-overview
+✅ GET   /quality/report-trends        → GET   /api/v1/quality/report-trends
+✅ GET   /quality/report-domains       → GET   /api/v1/quality/report-domains
+✅ GET   /quality/report-issues        → GET   /api/v1/quality/report-issues
+✅ GET   /quality/report-remediation   → GET   /api/v1/quality/report-remediation
+✅ GET   /quality/reports              → GET   /api/v1/quality/reports
+✅ POST  /quality/reports              → POST  /api/v1/quality/reports
+✅ POST  /quality/reports/{id}/export  → POST  /api/v1/quality/reports/{id}/export
+
+❌ BE_NO_FE  GET   /api/v1/quality/reports/{id}     — detail view, frontend doesn't call
+❌ BE_NO_FE  GET   /api/v1/quality/metrics          — frontend uses /service/metrics instead
+❌ BE_NO_FE  POST  /api/v1/quality/metrics          — frontend uses /service/metrics instead
+
+================================================================================
+6. DATA SECURITY — 25 frontend calls
+================================================================================
+✅ GET   /security/level-overview      → GET   /api/v1/security/level-overview
+✅ GET   /security/level-distribution   → GET   /api/v1/security/level-distribution
+✅ GET   /security/level-rules         → GET   /api/v1/security/level-rules
+✅ GET   /security/level-assets        → GET   /api/v1/security/level-assets
+✅ GET   /security/level-reviews       → GET   /api/v1/security/level-reviews
+✅ POST  /security/level-reviews/{id}/status  → POST  /api/v1/security/level-reviews/{id}/status
+
+❌ BE_NO_FE  GET   /api/v1/security/level-rules/{id}       — get single rule
+❌ BE_NO_FE  POST  /api/v1/security/level-rules            — create level rule
+❌ BE_NO_FE  DELETE /api/v1/security/level-rules/{id}      — delete level rule
+
+✅ GET   /security/sensitive-scan-overview     → GET   /api/v1/security/sensitive-scan-overview
+✅ GET   /security/sensitive-scan-tasks        → GET   /api/v1/security/sensitive-scan-tasks
+✅ POST  /security/sensitive-scan-tasks        → POST  /api/v1/security/sensitive-scan-tasks
+✅ GET   /security/sensitive-scan-rules        → GET   /api/v1/security/sensitive-scan-rules
+✅ GET   /security/sensitive-scan-findings     → GET   /api/v1/security/sensitive-scan-findings
+✅ POST  /security/sensitive-scan-findings/{id}/status → POST  same
+
+✅ GET   /security/data-mask-overview    → GET   /api/v1/security/data-mask-overview
+✅ GET   /security/data-mask-policies    → GET   /api/v1/security/data-mask-policies
+✅ GET   /security/data-mask-rules       → GET   /api/v1/security/data-mask-rules
+✅ GET   /security/data-mask-validations → GET   /api/v1/security/data-mask-validations
+✅ POST  /security/data-mask-policies/{id}/status → POST  same
+
+❌ BE_NO_FE  POST  /api/v1/security/data-mask-policies       — create policy
+❌ BE_NO_FE  PUT   /api/v1/security/data-mask-policies/{id}  — update policy
+
+✅ GET   /security/access-overview              → GET   /api/v1/security/access-overview
+✅ GET   /security/access-policies              → GET   /api/v1/security/access-policies
+✅ GET   /security/access-applications          → GET   /api/v1/security/access-applications
+✅ POST  /security/access-applications/{id}/process  → POST  same
+✅ GET   /security/access-grants               → GET   /api/v1/security/access-grants
+✅ POST  /security/access-grants/{id}/revoke    → POST  /api/v1/security/access-grants/{id}/revoke
+✅ GET   /security/access-risks                → GET   /api/v1/security/access-risks
+
+✅ GET   /security/audit-overview               → GET   /api/v1/security/audit-overview
+✅ GET   /security/audit-events                 → GET   /api/v1/security/audit-events
+✅ GET   /security/audit-risks                  → GET   /api/v1/security/audit-risks
+✅ POST  /security/audit-risks/{id}/status      → POST  same
+✅ GET   /security/audit-exports                → GET   /api/v1/security/audit-exports
+✅ POST  /security/audit-exports                → POST  /api/v1/security/audit-exports
+✅ GET   /security/audit-retention-policies     → GET   /api/v1/security/audit-retention-policies
+
+================================================================================
+7. BUSINESS DOMAINS — All 5 frontend calls MATCH
+================================================================================
+✅ GET   /business-domains               → GET   /api/v1/business-domains
+✅ GET   /business-domains/options        → GET   /api/v1/business-domains/options
+✅ POST  /business-domains               → POST  /api/v1/business-domains
+✅ PUT   /business-domains/{id}          → PUT   /api/v1/business-domains/{id}
+✅ POST  /business-domains/{id}/status   → POST  /api/v1/business-domains/{id}/status
+
+================================================================================
+8. ASSETS — All 14 frontend calls MATCH
+================================================================================
+✅ GET   /assets/core-metrics
+✅ GET   /assets/layer-distribution
+✅ GET   /assets/business-domains
+✅ GET   /assets/data-sources
+✅ GET   /assets/growth-trend
+✅ GET   /assets/health-metrics
+✅ GET   /assets/hot-assets
+✅ GET   /assets/pending-items
+✅ GET   /assets/catalog
+✅ GET   /assets/catalog/{id}/detail
+✅ GET   /assets/register-options
+✅ POST  /assets/register
+✅ GET   /assets/lineage
+✅ GET   /assets/map
+
+================================================================================
+9. METADATA
+================================================================================
+
+9a. Data Sources — All 7 frontend calls MATCH
+✅ GET   /metadata/data-sources                → GET   /api/v1/metadata/data-sources
+✅ POST  /metadata/data-sources                → POST  /api/v1/metadata/data-sources
+✅ POST  /metadata/data-sources/{id}/test      → POST  /api/v1/metadata/data-sources/{id}/test
+✅ POST  /metadata/data-sources/{id}/sync      → POST  /api/v1/metadata/data-sources/{id}/sync
+✅ GET   /metadata/data-sources/{id}/sync-runs → GET   /api/v1/metadata/data-sources/{id}/sync-runs
+✅ POST  /metadata/data-sources/{id}/preview   → POST  /api/v1/metadata/data-sources/{id}/preview
+✅ POST  /metadata/data-sources/{id}/status    → POST  /api/v1/metadata/data-sources/{id}/status
+
+9b. Drift Bindings — All 3 frontend calls MATCH
+✅ GET   /metadata/data-sources/{id}/drift-bindings              → GET   same
+✅ POST  /metadata/data-sources/{id}/drift-bindings/{instanceId} → POST  same
+✅ DELETE /metadata/data-sources/{id}/drift-bindings/{instanceId}→ DELETE same
+
+9c. Drift Instances — All 5 frontend calls MATCH
+✅ GET   /metadata/drift-instances             → GET   /api/v1/metadata/drift-instances
+✅ GET   /metadata/supported-db-types          → GET   /api/v1/metadata/supported-db-types
+✅ POST  /metadata/drift-instances             → POST  /api/v1/metadata/drift-instances
+✅ POST  /metadata/drift-instances/provision   → POST  /api/v1/metadata/drift-instances/provision
+✅ PUT   /metadata/drift-instances/{id}        → PUT   /api/v1/metadata/drift-instances/{id}
+✅ DELETE /metadata/drift-instances/{id}       → DELETE /api/v1/metadata/drift-instances/{id}
+
+9d. Metadata Other — 5 frontend calls, NONE have backend routes
+❌ FE_NO_BE  GET   /metadata/query
+❌ FE_NO_BE  GET   /metadata/maintain
+❌ FE_NO_BE  GET   /metadata/models
+❌ FE_NO_BE  PUT   /metadata/models/{id}
+
+9e. Metadata Collect — 5 frontend calls, NONE have backend routes
+❌ FE_NO_BE  GET   /metadata/collect-tasks
+❌ FE_NO_BE  POST  /metadata/collect-tasks
+❌ FE_NO_BE  GET   /metadata/collect-records
+❌ FE_NO_BE  GET   /metadata/collect-rules
+❌ FE_NO_BE  POST  /metadata/collect-tasks/{id}/status
+
+================================================================================
+10. SERVICE
+================================================================================
+10a. Metrics — 5 frontend calls, NONE have backend routes under /service/
+❌ FE_NO_BE  GET   /service/metric-overview
+❌ FE_NO_BE  GET   /service/metrics
+❌ FE_NO_BE  POST  /service/metrics
+❌ FE_NO_BE  POST  /service/metrics/{id}/status
+❌ FE_NO_BE  GET   /service/metric-categories
+
+NOTE: Backend has /api/v1/quality/metrics (GET+POST). Frontend uses /service/metrics.
+      This is a ROUTE DOMAIN MISMATCH — same concept under different prefix.
+
+10b. API Management — 2/3 MATCH, 1 missing backend, backend has extra
+✅ GET   /service/apis              → GET   /api/v1/service/apis
+✅ POST  /service/apis              → POST  /api/v1/service/apis
+❌ FE_NO_BE  POST  /service/apis/{id}/status   — update status (backend lacks this)
+
+❌ BE_NO_FE  GET   /api/v1/service/apis/{id}   — get single API
+❌ BE_NO_FE  PUT   /api/v1/service/apis/{id}   — update API
+❌ BE_NO_FE  DELETE /api/v1/service/apis/{id}  — delete API
+
+10c. Shares — Partial mismatch
+✅ GET   /service/shares            → GET   /api/v1/service/shares
+❌ FE_NO_BE  POST  /service/shares/{id}/apply    — apply share (backend lacks this)
+❌ FE_NO_BE  GET   /service/sharing-overview     — sharing overview (backend lacks this)
+
+❌ BE_NO_FE  POST  /api/v1/service/shares        — create share (frontend has no create)
+
+================================================================================
+11. STANDARD — ALL 20 frontend calls MATCH 1:1
+================================================================================
+✅ GET   /standard/definitions
+✅ POST  /standard/definitions
+✅ PUT   /standard/definitions/{id}
+✅ POST  /standard/definitions/{id}/offline
+✅ POST  /standard/definitions/import
+✅ GET   /standard/mappings
+✅ POST  /standard/mappings/{id}/status
+✅ POST  /standard/mappings/rescan
+✅ POST  /standard/mappings
+✅ GET   /standard/evaluations
+✅ POST  /standard/evaluations/run
+✅ POST  /standard/evaluations/export
+✅ GET   /standard/codes
+✅ POST  /standard/codes
+✅ PUT   /standard/codes/{id}
+✅ DELETE /standard/codes/{id}
+✅ POST  /standard/codes/{id}/clone
+✅ POST  /standard/codes/import
+✅ GET   /standard/codes/{code}/values
+✅ POST  /standard/codes/{code}/values
+✅ PUT   /standard/codes/{code}/values/{id}
+✅ DELETE /standard/codes/{code}/values/{id}
+
+================================================================================
+12. DEVELOPMENT — Scripts (ALL 6 MATCH)
+================================================================================
+✅ GET   /development/scripts
+✅ POST  /development/scripts
+✅ PUT   /development/scripts/{id}
+✅ POST  /development/scripts/{id}/run
+✅ POST  /development/scripts/{id}/publish
+✅ GET   /development/scripts/{id}/versions
+
+================================================================================
+13. DEVELOPMENT — Models (ALL 7 frontend calls have NO backend)
+================================================================================
+❌ FE_NO_BE  GET   /development/models
+❌ FE_NO_BE  POST  /development/models
+❌ FE_NO_BE  PUT   /development/models/{id}
+❌ FE_NO_BE  DELETE /development/models/{id}
+❌ FE_NO_BE  POST  /development/models/{id}/status
+❌ FE_NO_BE  POST  /development/models/{id}/sync
+❌ FE_NO_BE  GET   /development/models/{id}/sync-logs
+
+================================================================================
+14. DEVELOPMENT — Sync (ALL 4 frontend calls have NO backend)
+================================================================================
+❌ FE_NO_BE  GET   /development/sync-overview
+❌ FE_NO_BE  GET   /development/sync-tasks
+❌ FE_NO_BE  POST  /development/sync-tasks/{id}/status
+❌ FE_NO_BE  GET   /development/sync-logs
+
+================================================================================
+15. DEVELOPMENT — Flink / Realtime Compute (ALL 3 frontend calls have NO backend)
+================================================================================
+❌ FE_NO_BE  GET   /development/flink-overview
+❌ FE_NO_BE  GET   /development/flink-tasks
+❌ FE_NO_BE  POST  /development/flink-tasks/{id}/status
+
+================================================================================
+16. DEVELOPMENT — Orchestrations (Partial)
+================================================================================
+✅ GET   /development/orchestrations                           → GET  same
+✅ GET   /development/orchestrations/{id}/dag-nodes           → GET  same
+✅ GET   /development/orchestrations/{id}/dag-run-history     → GET  same
+✅ POST  /development/orchestrations/{id}/status              → POST same
+✅ POST  /development/orchestrations/{id}/run                 → POST same
+
+⚠️ PATH  GET /development/orchestrations/dag-nodes              — frontend has no-id fallback
+       Frontend calls this when orchestrationId is undefined.
+       Backend ONLY has /development/orchestrations/{id}/dag-nodes
+       The no-id variant will 404.
+
+⚠️ PATH  GET /development/orchestrations/dag-run-history        — same no-id fallback issue
+
+❌ BE_NO_FE  POST  /api/v1/development/orchestrations            — create
+❌ BE_NO_FE  GET   /api/v1/development/orchestrations/{id}      — get detail
+❌ BE_NO_FE  PUT   /api/v1/development/orchestrations/{id}      — update
+❌ BE_NO_FE  DELETE /api/v1/development/orchestrations/{id}     — delete
+❌ BE_NO_FE  POST  /api/v1/development/orchestrations/{id}/stop — stop
+❌ BE_NO_FE  GET   /api/v1/development/orch/dag-runs            — list DAG runs
+❌ BE_NO_FE  POST  /api/v1/development/orch/dag-runs            — trigger DAG run
+❌ BE_NO_FE  GET   /api/v1/development/orch/dag-runs/{id}       — get DAG run
+
+================================================================================
+17. DEVELOPMENT — Schedules (Partial)
+================================================================================
+✅ GET   /development/schedule-overview
+✅ GET   /development/schedules
+✅ POST  /development/schedules/{id}/status
+✅ POST  /development/schedules/{id}/run
+✅ GET   /development/schedule-dependencies
+✅ GET   /development/schedule-calendars
+✅ GET   /development/schedule-backfills
+✅ POST  /development/schedule-backfills
+
+❌ BE_NO_FE  POST  /api/v1/development/schedules                  — create
+❌ BE_NO_FE  PUT   /api/v1/development/schedules/{id}            — update
+❌ BE_NO_FE  DELETE /api/v1/development/schedules/{id}           — delete
+❌ BE_NO_FE  POST  /api/v1/development/schedules/{id}/toggle     — toggle
+❌ BE_NO_FE  GET   /api/v1/development/schedules/{id}/tasks      — list tasks
+❌ BE_NO_FE  POST  /api/v1/development/schedules/{id}/tasks      — add task
+❌ BE_NO_FE  DELETE /api/v1/development/schedules/{id}/tasks/{taskId} — remove task
+❌ BE_NO_FE  GET   /api/v1/development/notifications              — task notifications
+
+================================================================================
+18. DEVELOPMENT — Ops (ALL MATCH)
+================================================================================
+✅ GET   /development/ops/overview
+✅ GET   /development/ops/instances
+✅ POST  /development/ops/instances/{id}/rerun
+✅ POST  /development/ops/instances/{id}/stop
+✅ GET   /development/logs
+✅ GET   /development/ops/recovery-plans
+✅ POST  /development/ops/recovery-plans/{id}/status
+✅ GET   /development/ops/alerts
+✅ POST  /development/ops/alerts/{id}/status
+✅ GET   /development/ops/queues
+
+================================================================================
+19. IAM (ALL 3 MATCH)
+================================================================================
+✅ GET   /iam/permissions
+✅ GET   /iam/roles/{id}/permissions
+✅ PUT   /iam/roles/{id}/permissions
+
+================================================================================
+20. SYSTEM — Users, Roles, Orgs (ALL MATCH)
+================================================================================
+✅ GET   /system/user-overview
+✅ GET   /system/users
+✅ POST  /system/users/{id}/status
+✅ GET   /system/user-login-policies
+✅ GET   /system/user-org-bindings
+✅ GET   /system/user-risk-accounts
+✅ POST  /system/user-risk-accounts/{id}/status
+✅ GET   /system/role-overview
+✅ GET   /system/roles
+✅ POST  /system/roles/{id}/status
+✅ GET   /system/role-permission-groups
+✅ GET   /system/role-data-scopes
+✅ GET   /system/role-members
+✅ GET   /system/role-risks
+✅ POST  /system/role-risks/{id}/status
+✅ GET   /system/org-overview
+✅ GET   /system/orgs
+✅ POST  /system/orgs/{id}/status
+✅ GET   /system/org-responsibilities
+✅ GET   /system/org-stewards
+✅ GET   /system/org-changes
+✅ POST  /system/org-changes/{id}/status
+
+================================================================================
+21. SYSTEM — Notifications (ALL MATCH)
+================================================================================
+✅ GET   /system/notification-overview
+✅ GET   /system/notification-templates
+✅ POST  /system/notification-templates/{id}/status
+✅ GET   /system/notification-subscriptions
+✅ GET   /system/notification-channels
+✅ GET   /system/notification-messages
+✅ POST  /system/notification-messages/{id}/status
+
+================================================================================
+22. SYSTEM — Operation Logs (ALL MATCH)
+================================================================================
+✅ GET   /system/operation-log-overview
+✅ GET   /system/operation-log-events
+✅ POST  /system/operation-log-events/{id}/status
+✅ GET   /system/operation-log-objects
+✅ GET   /system/operation-log-diffs
+✅ GET   /system/operation-log-exports
+✅ POST  /system/operation-log-exports
+
+================================================================================
+23. SYSTEM — Config & Integrations (ALL MATCH)
+================================================================================
+✅ GET   /system/config-overview
+✅ GET   /system/drift-status
+✅ GET   /system/config-params
+✅ POST  /system/config-params/{id}/status
+✅ GET   /system/config-integrations
+✅ GET   /system/runtime-switches
+✅ POST  /system/runtime-switches/{id}/status
+✅ GET   /system/environment-policies
+✅ GET   /system/config-changes
+✅ POST  /system/config-changes/{id}/status
+
+================================================================================
+24. SYSTEM — Tag Dictionary (ALL MATCH)
+================================================================================
+✅ GET   /system/tag-dictionary
+✅ GET   /system/tag-keys
+✅ POST  /system/tag-keys
+✅ PUT   /system/tag-keys/{id}
+✅ DELETE /system/tag-keys/{id}
+✅ GET   /system/tag-keys/{id}/values
+✅ POST  /system/tag-keys/{id}/values
+✅ PUT   /system/tag-values/{id}
+✅ DELETE /system/tag-values/{id}
+
+================================================================================
+25. APPROVALS (ALL MATCH)
+================================================================================
+✅ GET   /approvals
+✅ POST  /approvals/{id}/process
+
+================================================================================
+26. OPERATIONS MONITOR — ALL 3 frontend calls have NO backend
+================================================================================
+❌ FE_NO_BE  GET   /ops/services
+❌ FE_NO_BE  GET   /ops/alerts
+❌ FE_NO_BE  POST  /ops/alerts/{id}/resolve
+
+================================================================================
+27. FILTER OPTIONS — ALL 8 frontend calls have NO backend
+================================================================================
+❌ FE_NO_BE  GET   /filter-options/data-layers
+❌ FE_NO_BE  GET   /filter-options/sensitivities
+❌ FE_NO_BE  GET   /filter-options/tag-options
+❌ FE_NO_BE  GET   /filter-options/source-types
+❌ FE_NO_BE  GET   /filter-options/data-source-categories
+❌ FE_NO_BE  GET   /filter-options/quality-domains
+❌ FE_NO_BE  GET   /filter-options/standard-domains
+❌ FE_NO_BE  GET   /filter-options/standard-databases
+
+================================================================================
+SUMMARY STATISTICS
+================================================================================
+
+Total frontend API calls in api.ts:          ~270 unique endpoint+method combos
+Total backend routes in server.go:           209
+
+Category A: FE_NO_BE (frontend calls missing backend routes):
+  - Dashboard:         4 routes
+  - Metadata:         10 routes (query, maintain, models, collect-*)
+  - Service:           9 routes (metrics, api-status, sharing, share-apply)
+  - Development:      14 routes (models, sync, flink, no-id orch variants)
+  - Operations:        3 routes
+  - Filter options:    8 routes
+  ──────────────────────────────────
+  Total:              48 routes
+
+  WHY: These are mock-only features. The frontend calls them via MSW handlers.
+       Backend routes have not been implemented yet. Currently falls back to MSW
+       when VITE_BACKEND_TARGET is not set.
+
+Category B: BE_NO_FE (backend routes not called by frontend):
+  - Health/Ready:      2 routes
+  - Orchestrations:    8 routes (create, get, update, delete, stop, DAG runs)
+  - Schedules:         8 routes (create, update, delete, toggle, tasks, notifications)
+  - Quality:           3 routes (report detail, metrics CRUD)
+  - Security:          5 routes (level-rules CRUD, data-mask CRUD)
+  - Service:           4 routes (api detail/update/delete, share create)
+  ──────────────────────────────────
+  Total:              30 routes
+
+  WHY: Backend routes were implemented in anticipation of future UI work,
+       but the frontend pages to use them haven't been built yet.
+
+Category C: METHOD/PATH MISMATCHES:
+  ⚠️ /development/orchestrations/dag-nodes — frontend calls without {id},
+     backend only has /development/orchestrations/{id}/dag-nodes
+  ⚠️ /development/orchestrations/dag-run-history — same no-id issue
+  ⚠️ /service/apis/{id}/status — frontend expects POST but backend has no such route
+  ⚠️ /service/shares/{id}/apply — frontend calls this but backend has POST /service/shares (create)
+
+Category D: DOMAIN PRINCIPLE CONCERN:
+  ⚠️ Quality Metrics vs Service Metrics: Backend places metrics under /quality/metrics
+     but frontend calls /service/metrics. These appear to be the SAME concept
+     (metric management) routed under different parent paths. Needs reconciliation.
+
+================================================================================
+END OF REPORT
+================================================================================

@@ -1,0 +1,29 @@
+Task 3.5 - Add missing CRUD routes for the standard module
+=============================================================
+
+Audit Result (3 routes missing):
+- Definitions: MISSING GET /api/v1/standard/definitions/{id}
+- Mappings:   MISSING GET /api/v1/standard/mappings/{id}
+- Evaluations:MISSING GET /api/v1/standard/evaluations/{id}
+- Codes:      All 6 routes present (list, create, update, delete, clone, import)
+- Code values:All 4 routes present (list, create, update, delete)
+
+Files Modified:
+1. backend/internal/modules/standard/handlers.go
+   - Added HandleGetStandardDefinition() — queries by {id}, returns 404 if not found
+   - Added HandleGetStandardMapping() — JOINs with standard_definitions for name
+   - Added HandleGetStandardEvaluation() — computes derived fields (CoverageRate etc.)
+
+2. backend/internal/platform/server/standard.go
+   - Added handleGetStandardDefinition proxy → s.standard.HandleGetStandardDefinition
+   - Added handleGetStandardMapping proxy → s.standard.HandleGetStandardMapping
+   - Added handleGetStandardEvaluation proxy → s.standard.HandleGetStandardEvaluation
+
+3. backend/internal/platform/server/server.go
+   - Added GET /api/v1/standard/definitions/{id} (before POST to avoid routing conflict)
+   - Added GET /api/v1/standard/mappings/{id} (before POST)
+   - Added GET /api/v1/standard/evaluations/{id}
+
+Verification:
+  go vet  ./backend/...  → exit 0, no errors
+  go build ./backend/...  → exit 0, no errors

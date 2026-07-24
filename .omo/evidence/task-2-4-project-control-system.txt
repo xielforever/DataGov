@@ -1,0 +1,13 @@
+Task: Remove quality code from server.go, wire quality module
+Date: 2026-06-28
+
+Verification:
+- go vet ./backend/internal/platform/server/... → exit 0
+- go build ./backend/... → exit 0
+
+Changes made:
+1. Added "datagov/backend/internal/modules/quality" import (after iam)
+2. Added quality *quality.Service field to Server struct (after iam)
+3. Added server.quality = quality.New(deps.DB) initialization in New() (after service)
+4. Removed 7 quality row types (qualityRuleRow through qualityMetricRow, lines 513-590)
+5. Removed all quality handler functions (handleListQualityRules through handleCreateQualityMetric, lines 1698-2220)

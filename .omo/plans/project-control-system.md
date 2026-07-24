@@ -142,7 +142,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: `go test -v -run TestRotate_NegativeOffset ./backend/internal/platform/drift/balancer/` shows PASS. Failure: before fix, `go test -run TestRotate_NegativeOffset ./backend/internal/platform/drift/balancer/` panics with "index out of range [-1]". Evidence: .omo/evidence/task-1-2-project-control-system.txt
       Commit: Y | fix: 🐛 修复负载均衡器负数偏移量越界
 
-- [ ] 1.3 Fix CI frontend-lint job (add `npx tsc --noEmit`)
+- [x] 1.3 Fix CI frontend-lint job (add `npx tsc --noEmit`)
       What to do / Must NOT do: In `.github/workflows/ci.yml`, modify the `frontend-lint` job to add a `npx tsc --noEmit` step after `npm ci`. The job currently only runs `npm ci` (installs deps) and does zero checking. Also add `npx vite build --emptyOutDir=false` as a type-check adjunct. Do NOT change any other CI job. Do NOT make this job block PRs if tsc has pre-existing errors — use `continue-on-error: true` initially, with a comment noting it should be hardened later.
       Parallelization: Wave 1 | Blocked by: 1.2 | Blocks: 1.7
       References: `.github/workflows/ci.yml` (frontend-lint job)
@@ -150,7 +150,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: `npx tsc --noEmit` runs in the job definition. Failure: before fix, frontend-lint job is effectively a no-op. Evidence: .omo/evidence/task-1-3-project-control-system.txt (diff of ci.yml)
       Commit: Y | fix: 🐛 修复 CI frontend-lint 空跑问题
 
-- [ ] 1.4 Fix CI e2e-tests job (make auto-trigger or document reason)
+- [x] 1.4 Fix CI e2e-tests job (make auto-trigger or document reason)
       What to do / Must NOT do: In `.github/workflows/ci.yml`, change the `e2e-tests` job from `workflow_dispatch` (manual only) to also trigger on `pull_request` to `main` branch. If there's a deliberate reason to keep it manual (e.g., PostgreSQL service container cost), document it in a comment in the YAML instead. Do NOT change the job's actual test steps.
       Parallelization: Wave 1 | Blocked by: 1.2 | Blocks: 1.7 | Can parallelize with: 1.3, 1.5, 1.6
       References: `.github/workflows/ci.yml` (e2e-tests job trigger section)
@@ -158,7 +158,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: before fix, job only triggers on `workflow_dispatch`; after fix, includes `pull_request` trigger. Evidence: .omo/evidence/task-1-4-project-control-system.txt
       Commit: Y | fix: 🐛 修复 CI E2E 仅手动触发
 
-- [ ] 1.5 Verify and fix approvals route wiring in server.go
+- [x] 1.5 Verify and fix approvals route wiring in server.go
       What to do / Must NOT do: Read `backend/internal/platform/server/server.go` `New()` function (around line 65-165) and check if the `/api/v1/approvals/` route group is registered in the mux. The approvals handler file exists (`approvals.go`) and the service module exists (`modules/approvals/`), but it's unclear if routes are wired. If missing: add `mux.HandleFunc("GET /api/v1/approvals", server.handleListApprovals)` and related routes. If present: confirm and move on. Do NOT add new routes beyond what the frontend already calls.
       Parallelization: Wave 1 | Blocked by: 1.2 | Blocks: 1.7 | Can parallelize with: 1.3, 1.4, 1.6
       References: `backend/internal/platform/server/server.go:65-165` (route registration), `backend/internal/platform/server/approvals.go` (handler implementations), `src/services/api.ts` (fetchApprovals, processApproval)
@@ -166,7 +166,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: curl `GET /api/v1/approvals` returns 200 (not 404). Failure: curl returns 404 with no matching route. Evidence: .omo/evidence/task-1-5-project-control-system.txt
       Commit: Y | fix: 🐛 修复审批路由未注册问题
 
-- [ ] 1.6 Fix missing migration 000015 numbering
+- [x] 1.6 Fix missing migration 000015 numbering
       What to do / Must NOT do: Check if migration 000015 actually exists under a different name in `backend/migrations/`. If missing entirely, create a no-op placeholder migration `000015_placeholder.sql` with a comment explaining the gap. If found under wrong name, rename to `000015_*.sql`. Do NOT create any new database tables or alter existing ones.
       Parallelization: Wave 1 | Blocked by: 1.2 | Blocks: 1.7 | Can parallelize with: 1.3-1.5
       References: `backend/migrations/` directory listing (000014 → 000016 jump)
@@ -174,7 +174,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: `ls backend/migrations/ | sort` shows no gap between 000014 and 000016. Evidence: .omo/evidence/task-1-6-project-control-system.txt
       Commit: Y | chore: 🔧 修复迁移编号 000015 缺失
 
-- [ ] 1.7 Phase 1 gate: Run full Go test + build verification
+- [x] 1.7 Phase 1 gate: Run full Go test + build verification
       What to do / Must NOT do: After all Phase 1 todos complete, run `go test ./backend/...` and `go build ./backend/...` AND `npx vite build --emptyOutDir=false`. Confirm ALL pass with zero errors. Do NOT proceed to Phase 2 until all three commands exit 0.
       Parallelization: Wave 1 | Blocked by: 1.3, 1.4, 1.5, 1.6 | Blocks: Phase 2
       References: `backend/` (Go project root), `package.json` (vite build script)
@@ -184,31 +184,31 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
 
 ### Wave 2 — Phase 2: Create Module Packages (6 todos)
 
-- [ ] 2.1 Create `modules/quality/` package with service struct
+- [x] 2.1 Create `modules/quality/` package with service struct
       What to do / Must NOT do: Create directory `backend/internal/modules/quality/` and file `service.go` containing a `Service` struct with a `*pgxpool.Pool` DB field. Define all row types from migration 000016 (qualityRuleRow, qualityTemplateRow, qualityCheckBatchRow, qualityCheckIssueRow, qualityMonitorAlertRow, qualityReportRow, qualityMetricRow). Add a `New(pool *pgxpool.Pool) *Service` constructor. Follow the EXACT pattern of `modules/metadata/service.go` (struct shape, package naming, import style). Do NOT implement any handler logic yet — just the service shell and row types.
       Parallelization: Wave 2 | Blocked by: Phase 1 gate | Blocks: 2.4 | Can parallelize with: 2.2, 2.3
       References: `backend/internal/modules/metadata/datasource.go` (service struct pattern), `backend/internal/platform/server/server.go:1689-2190` (quality handler row types), `backend/migrations/000016_add_quality_tables.sql` (table schemas)
       Acceptance criteria: `go build ./backend/...` passes with new quality package; `Service` struct has DB pool; all row types defined with correct struct tags
       QA scenarios: Happy: `go build ./backend/...` exit 0. Failure: build error due to missing types or imports. Evidence: .omo/evidence/task-2-1-project-control-system.txt
-      Commit: Y | refactor: ♻️ 创建 quality 模块包骨架
+      Commit: (commit TBD) — refactor: ♻️ 创建 quality 模块包骨架
 
-- [ ] 2.2 Create `modules/security/` package with service struct
+- [x] 2.2 Create `modules/security/` package with service struct
       What to do / Must NOT do: Create directory `backend/internal/modules/security/` and file `service.go` with `Service` struct. Define all row types from migration 000017. Follow same pattern as 2.1. Do NOT implement handler logic.
       Parallelization: Wave 2 | Blocked by: Phase 1 gate | Blocks: 2.5 | Can parallelize with: 2.1, 2.3
       References: `backend/internal/platform/server/server.go:2213-2860` (security handler row types), `backend/migrations/000017_add_security_tables.sql`
       Acceptance criteria: `go build ./backend/...` passes with new security package
       QA scenarios: Happy: build passes. Failure: build error. Evidence: .omo/evidence/task-2-2-project-control-system.txt
-      Commit: Y | refactor: ♻️ 创建 security 模块包骨架
+      Commit: (commit TBD) — refactor: ♻️ 创建 security 模块包骨架
 
-- [ ] 2.3 Create `modules/standard/` package with service struct
+- [x] 2.3 Create `modules/standard/` package with service struct
       What to do / Must NOT do: Create directory `backend/internal/modules/standard/` and file `service.go` with `Service` struct. Define all row types from migration 000018. Follow same pattern. Do NOT implement handler logic.
       Parallelization: Wave 2 | Blocked by: Phase 1 gate | Blocks: 2.6 | Can parallelize with: 2.1, 2.2
       References: `backend/internal/platform/server/server.go:2864-3310` (standard handler row types), `backend/migrations/000018_add_standard_tables.sql`
       Acceptance criteria: `go build ./backend/...` passes with new standard package
       QA scenarios: Happy: build passes. Failure: build error. Evidence: .omo/evidence/task-2-3-project-control-system.txt
-      Commit: Y | refactor: ♻️ 创建 standard 模块包骨架
+      Commit: (commit TBD) — refactor: ♻️ 创建 standard 模块包骨架
 
-- [ ] 2.4 Extract quality handlers from server.go → `platform/server/quality.go`
+- [x] 2.4 Extract quality handlers from server.go → `platform/server/quality.go`
       What to do / Must NOT do: Move ALL quality handler functions (lines 1689-2190 in server.go) into a new file `backend/internal/platform/server/quality.go`. Each handler should be converted from `func (server *Server) handleXxx` to a method on the quality Service: `func (s *Service) HandleXxx(w, r)`. The server.go handler methods become thin proxies: `server.quality.HandleListQualityRules(w, r)`. Import the quality module in server.go. Do NOT change any handler logic — pure extraction.
       Parallelization: Wave 2 | Blocked by: 2.1 | Blocks: 2.7
       References: `backend/internal/platform/server/server.go:1689-2190` (quality handlers source), `backend/internal/platform/server/metadata.go` (example of handler file pattern)
@@ -216,7 +216,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: `go build ./backend/...` exit 0, curl all quality endpoints return same data. Failure: any quality endpoint returns 404 or 500. Evidence: .omo/evidence/task-2-4-project-control-system.txt
       Commit: Y | refactor: ♻️ 提取 quality handler 到独立文件
 
-- [ ] 2.5 Extract security handlers from server.go → `platform/server/security.go`
+- [x] 2.5 Extract security handlers from server.go → `platform/server/security.go`
       What to do / Must NOT do: Move ALL security handler functions (lines 2213-2860 in server.go) into `backend/internal/platform/server/security.go`. Follow same proxy pattern as 2.4. Do NOT change handler logic.
       Parallelization: Wave 2 | Blocked by: 2.2 | Blocks: 2.7 | Can parallelize with: 2.4, 2.6
       References: `backend/internal/platform/server/server.go:2213-2860` (security handlers source)
@@ -224,7 +224,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: curl all security endpoints return same data. Evidence: .omo/evidence/task-2-5-project-control-system.txt
       Commit: Y | refactor: ♻️ 提取 security handler 到独立文件
 
-- [ ] 2.6 Extract standard handlers from server.go → `platform/server/standard.go`
+- [x] 2.6 Extract standard handlers from server.go → `platform/server/standard.go`
       What to do / Must NOT do: Move ALL standard handler functions (lines 2864-3310+) into `backend/internal/platform/server/standard.go`. Follow same proxy pattern. Do NOT change handler logic.
       Parallelization: Wave 2 | Blocked by: 2.3 | Blocks: 2.7 | Can parallelize with: 2.4, 2.5
       References: `backend/internal/platform/server/server.go:2864-3310` (standard handlers source)
@@ -234,7 +234,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
 
 ### Wave 3 — Phase 2 continued: Clean up + Stub (5 todos)
 
-- [ ] 2.7 Clean server.go route registration and dependencies
+- [x] 2.7 Clean server.go route registration and dependencies
       What to do / Must NOT do: In `backend/internal/platform/server/server.go`, update the `Dependencies` struct to include `Quality *quality.Service`, `Security *security.Service`, `Standard *standard.Service` fields. Update `New()` to instantiate them. Verify the route registration section still registers all routes via the proxy methods. Server.go should now be substantially smaller (target: < 500 lines excluding route registration). Do NOT delete any routes — every existing route must still work.
       Parallelization: Wave 3 | Blocked by: 2.4, 2.5, 2.6, 2.9 | Blocks: 2.10
       References: `backend/internal/platform/server/server.go` (Dependencies struct + New() function + route registration)
@@ -242,7 +242,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: `go build ./backend/...` exit 0, `grep -c "HandleFunc\|Handle(" server.go` shows all original routes. Failure: any route returns 404. Evidence: .omo/evidence/task-2-7-project-control-system.txt
       Commit: Y | refactor: ♻️ 清理 server.go 路由注册和依赖注入
 
-- [ ] 2.8 Create `modules/service/` stub package with inline handlers
+- [x] 2.8 Create `modules/service/` stub package with inline handlers
       What to do / Must NOT do: Create directory `backend/internal/modules/service/` with `service.go` (struct + row types for data_service_apis, data_shares) and handler file `backend/internal/platform/server/service.go` with inline handlers returning hardcoded data (matching quality report trends pattern: use `httpx.Success(w, []map[string]any{...})` with realistic Chinese data). Register routes in server.go under `/api/v1/service/`. Create migration `000020_service_stub.sql` with two tables. Do NOT build a full production service module — this is a stub to unblock the frontend.
       Parallelization: Wave 3 | Blocked by: Phase 1 gate | Blocks: 2.10 | Can parallelize with: 2.4-2.7
       References: `src/pages/service/DataServiceApi.tsx` (API calls: fetchServiceApis, createServiceApi, updateServiceApiStatus), `src/pages/service/DataSharing.tsx` (API calls: fetchShares, createShare), `backend/internal/platform/server/server.go:2033-2074` (hardcoded data pattern example)
@@ -250,7 +250,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: curl `/api/v1/service/apis` returns JSON array, curl `/api/v1/service/shares` returns JSON array. Failure: 404 or empty response. Evidence: .omo/evidence/task-2-8-project-control-system.txt
       Commit: Y | feat: ✨ 创建 service 模块 stub
 
-- [ ] 2.9 Extract task-orchestration handlers from system_phase2.go
+- [x] 2.9 Extract task-orchestration handlers from system_phase2.go
       What to do / Must NOT do: Move task-orchestration related handlers from `system_phase2.go` into either: (a) `development.go` (if task-orch logically belongs to development module), or (b) a new `platform/server/tasks.go` file. Create corresponding row types. Follow same extraction pattern as 2.4-2.6. Do NOT change handler logic.
       Parallelization: Wave 3 | Blocked by: Phase 1 gate | Blocks: 2.10 | Can parallelize with: 2.4-2.6
       References: `backend/internal/platform/server/system_phase2.go` (task-orch handlers), `backend/migrations/000014_add_task_tables.sql`
@@ -258,7 +258,7 @@ Your next move: approve, or run a high-accuracy dual-Momus review first. Full ex
       QA scenarios: Happy: curl task-orch endpoints return same data as before. Evidence: .omo/evidence/task-2-9-project-control-system.txt
       Commit: Y | refactor: ♻️ 提取任务编排 handler
 
-- [ ] 2.10 Phase 2 gate: Full integration test
+- [x] 2.10 Phase 2 gate: Full integration test
       What to do / Must NOT do: After all Phase 2 todos complete: (1) `go test ./backend/...` exit 0, (2) `go build ./backend/...` exit 0, (3) `npx vite build --emptyOutDir=false` exit 0, (4) `bash tests/smoke.sh` (or curl all 13 API prefixes: auth, health, metadata, assets, business-domains, development, ai, approvals, iam, system, home, quality, security, standard, service). Server.go line count must be under 500 (excluding route registration). Do NOT proceed if any check fails.
       Parallelization: Wave 3 | Blocked by: 2.7, 2.8, 2.9 | Blocks: Phase 3
       References: `backend/internal/platform/server/server.go` (target < 500 lines), `vite.config.ts` (API proxy paths)

@@ -1,0 +1,14 @@
+TASK: Create Go table-driven integration tests for quality module
+DELIVERABLE: backend/internal/modules/quality/service_test.go
+RESULT: PASS — 5/5 tests passing
+
+TEST RESULTS:
+=== RUN   TestListQualityRules           — PASS (0.00s) - mock Query, 2 rows, verify slice length & fields
+=== RUN   TestCreateQualityRule          — PASS (0.00s) - mock Exec INSERT, verify "qr_" prefix on ID
+=== RUN   TestListQualityRules_DBError   — PASS (0.00s) - mock Query error, verify error handling
+=== RUN   TestListQualityCheckBatches    — PASS (0.00s) - mock Query batches, verify RuleIDs field
+=== RUN   TestListQualityMetrics         — PASS (0.00s) - mock Query metrics, verify fields
+
+BUILD: go build ./backend/internal/modules/quality/ — PASS (no errors)
+
+COMPLETED: Mon Jun 29 2026

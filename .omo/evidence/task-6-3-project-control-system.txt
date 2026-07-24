@@ -1,0 +1,91 @@
+# Performance Baseline — DataGov Project
+## Date: 2026-06-29
+## Task: Task 6.3 — Project Control System
+
+---
+
+## 1. Frontend Build Time (Vite 7.2.4)
+
+Run via: `time npx vite build --emptyOutDir=false`
+
+| Run | Real time | User time | Sys time | Vite reported |
+|-----|-----------|-----------|----------|---------------|
+| 1   | 9.506s    | 12.417s   | 1.720s   | 8.43s         |
+| 2   | 9.430s    | 12.444s   | 1.698s   | 8.33s         |
+| 3   | 9.419s    | 12.434s   | 1.815s   | 8.39s         |
+
+**Median real time: 9.430s**
+**Median Vite reported: 8.39s**
+
+Modules transformed: 2470
+Bundle inlining: `vite:singlefile` plugin active — JS and CSS inlined into index.html
+
+---
+
+## 2. Bundle Size
+
+| Metric | Value |
+|--------|-------|
+| dist/ total size | 2.0M |
+| dist/index.html | 2.0M |
+| Separate JS assets | None (all inlined into index.html via vite:singlefile) |
+| Separate CSS assets | None (all inlined) |
+| Total files in dist/ | 3 |
+
+No separate `dist/assets/*.js` files exist — the `vite:singlefile` plugin inlines everything into a single `index.html`.
+
+---
+
+## 3. Backend Build (Go)
+
+Command: `time go build -o /dev/null ./backend/...`
+
+**Result: FAILED — 'go' command not found on this system.**
+
+The Go toolchain is not installed on this build server. Backend build measurement requires a Go-capable environment.
+
+---
+
+## 4. Go Tests
+
+Command: `time go test ./backend/...`
+
+**Result: FAILED — 'go' command not found on this system.**
+
+---
+
+## 5. Frontend Tests (Vitest)
+
+Command: `time npx vitest run`
+
+| Metric | Value |
+|--------|-------|
+| Real time | 3.373s |
+| User time | 11.469s |
+| Sys time  | 2.938s |
+| Vitest duration | 2.51s |
+
+Test results: 7 test files, 31 tests — **all passed** ✓
+
+Breakdown:
+- src/test/api.test.ts           — 7 tests  (6ms)
+- src/test/components/Skeleton.test.tsx  — 5 tests  (114ms)
+- src/test/components/Breadcrumb.test.tsx — 3 tests (122ms)
+- src/test/components/ForbiddenState.test.tsx — 3 tests (104ms)
+- src/test/components/InlineEdit.test.tsx  — 5 tests (190ms)
+- src/test/components/Pagination.test.tsx  — 4 tests (282ms)
+- src/test/components/Sidebar.test.tsx     — 4 tests (100ms)
+
+Vitest detail: transform 401ms, setup 663ms, import 2.00s, tests 919ms, environment 9.66s
+
+---
+
+## Summary
+
+| Benchmark | Result | Notes |
+|-----------|--------|-------|
+| Frontend build (median real) | 9.430s | Vite single-file inlined bundle |
+| Bundle size | 2.0M (single index.html) | No external JS/CSS assets |
+| Frontend tests | 3.373s real — 31/31 passed | Vitest 4.1.9 |
+| Backend build | N/A | Go toolchain not installed |
+| Go tests | N/A | Go toolchain not installed |

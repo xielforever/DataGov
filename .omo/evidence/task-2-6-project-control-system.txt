@@ -1,0 +1,19 @@
+Task: Edit server.go — remove standard code, wire up standard module
+Date: 2026-06-28
+
+Changes applied to /data/DataGov/backend/internal/platform/server/server.go:
+
+1. Added import: "datagov/backend/internal/modules/standard"
+2. Added struct field: standard *standard.Service
+3. Added init: server.standard = standard.New(deps.DB)
+4. Removed standard row types (6 structs: standardDefinitionRow, standardMappingRow,
+   standardEvaluationRow, standardCodeSetRow, standardCodeValueRow)
+5. Removed standard handler functions (17 functions across definitions, mappings,
+   evaluations, codes, code values)
+
+Route registration preserved — proxy handlers in platform/server/standard.go
+have the same function names.
+
+Verification:
+- go vet ./internal/platform/server/...  → exit 0
+- go build ./...                          → exit 0

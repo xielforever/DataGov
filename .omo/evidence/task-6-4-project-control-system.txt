@@ -1,0 +1,211 @@
+Task 6-4: Go Backend Error Message Language Consistency Audit
+=================================================================
+Date: 2026-06-29
+Scope: All httpx.Error() and httpx.Success() calls in backend/ Go files
+
+1. OVERVIEW
+-----------
+- Total Go source files examined: 59 (all *.go under backend/internal/)
+- Files with httpx.Error calls: 14
+- Files with httpx.Success calls: 15
+- Total httpx.Error calls: 357
+- Total httpx.Success calls: 271
+
+The project convention (from AGENTS.md and observed patterns) is:
+  "Error messages should be consistently in Chinese."
+
+2. POSITIVE FINDINGS — CONSISTENT CHINESE MESSAGES
+-----------------------------------------------------
+The following files use ALL Chinese error messages (ideal state):
+
+  File                                              Count   Status
+  ──────────────────────────────────────────────    ─────   ──────
+  modules/standard/handlers.go                      49     ✓  All Chinese
+  modules/quality/handlers.go                       33     ✓  All Chinese
+  modules/security/handlers.go                      49     ✓  Mostly Chinese (see 3.1)
+  platform/server/tasks.go                          49     ✓  All Chinese
+  platform/server/auth.go                           14     ✓  Mostly Chinese (see 3.2)
+  platform/server/service.go                         0     —  No Error calls (Success only)
+
+3. ISSUES FOUND
+----------------
+
+3.1 MIXED CHINESE/ENGLISH IN SINGLE MESSAGE (2 cases)
+    (Chinese text with embedded English words/identifiers)
+
+  File                                                    Line   Message
+  ──────────────────────────────────────────────────────   ────   ─────────────────────────────────
+  modules/security/handlers.go                             686    "操作必须为 approve 或 reject"
+  platform/server/development.go                           113    "SQL 执行失败："+msg  (concatenation)
+
+  Both are semantically valid but break Chinese-only consistency.
+  Line 686 uses English keywords "approve"/"reject" in a Chinese sentence.
+  Line 113 concatenates English msg variable to Chinese prefix.
+
+3.2 PURE ENGLISH VALIDATION MESSAGES (30 occurrences)
+    (Should be Chinese per project convention)
+
+  These are JSON decode validation errors in platform/server/ handlers.
+  They consistently follow the pattern "invalid <resource> request"
+  but are written in English while the rest of the codebase uses Chinese.
+
+  File                                           Lines                    Count
+  ───────────────────────────────────────────    ──────────────────────   ─────
+  platform/server/system.go                      47,91,144,188,253,       9
+                                                  282,311,355,408
+  platform/server/ai.go                          33,72,105,124,157,      10
+                                                  175,207,226,298,317
+  platform/server/metadata.go                    35,125,143,234,256,      6
+                                                  278
+  platform/server/system_phase2.go               188,242,287,329,371,     8
+                                                  416,434,471,538
+  platform/server/tagdict.go                     47,64,106,123            4
+  platform/server/assets.go                      47,64,81,176             4
+  platform/server/approvals.go                   32                        1
+  platform/server/development.go                 32,51                     2
+  platform/server/auth.go                        110                       1
+  platform/server/server.go                      410,447                   2
+
+  Subtotal: 47 English validation messages.
+
+  Note: Many of these files also have a writeXxxError() helper that
+  correctly returns Chinese messages for business-logic errors. The
+  inconsistency is limited to JSON decode checks at the top of handlers.
+
+3.3 VARIABLE-BASED DYNAMIC MESSAGES (5 cases)
+    (Messages from err.Error() — language depends on error source)
+
+  File                                           Line    Expression
+  ─────────────────────────────────────────────   ────    ──────────────────────
+  platform/server/development.go                 109     msg  (guarded by Contains)
+  platform/server/development.go                 113     "SQL 执行失败："+msg
+  platform/server/tagdict.go                     153     msg
+  platform/server/metadata.go                    320     msg  (guarded by Contains)
+  platform/server/metadata.go                    373     msg  (guarded by Contains)
+
+  These are guarded by strings.Contains() checks that match both Chinese
+  and English error fragments. The resulting messages may be in either
+  language depending on the underlying service error.
+
+3.4 httpx.Success MESSAGES IN ENGLISH (3 cases)
+    (Success responses containing English text)
+
+  File                                           Line    Message
+  ─────────────────────────────────────────────   ────    ──────────────────────
+  platform/server/standard.go                    187     "import not implemented yet"
+  platform/server/standard.go                    347     "export not implemented yet"
+  platform/server/standard.go                    519     "import not implemented yet"
+
+  These are stub messages for unimplemented features; English is
+  intentional but inconsistent with the Chinese convention.
+
+4. FILE-BY-FILE CONSISTENCY MATRIX
+-----------------------------------
+  backend/internal/
+  │
+  ├── modules/
+  │   ├── standard/handlers.go     49 CN   0 EN   ✓  Fully consistent
+  │   ├── quality/handlers.go      33 CN   0 EN   ✓  Fully consistent
+  │   └── security/handlers.go     48 CN   1 MIX  ≈ 1 mixed (3.1)
+  │
+  └── platform/server/
+      ├── tasks.go                 49 CN   0 EN   ✓  Fully consistent
+      ├── auth.go                  13 CN   1 EN   ≈ 1 English outlier (3.2)
+      ├── server.go                 0 CN   2 EN   ✗ 2 English (3.2)
+      ├── system.go                 3 CN   9 EN   ✗ All English validation + 3 Chinese business errors
+      ├── system_phase2.go          2 CN   9 EN   ✗ Same split pattern
+      ├── assets.go                 3 CN   4 EN   ✗ Same split pattern
+      ├── ai.go                    11 CN  10 EN   ≈ Split: newer code Chinese, older code English
+      ├── tagdict.go                2 CN   4 EN   ✗ Same split pattern
+      ├── metadata.go              12 CN   6 EN   ≈ Same split pattern
+      ├── approvals.go              3 CN   1 EN   ≈ 1 English outlier
+      ├── development.go            3 CN   4 EN   ≈ + 1 MIX (SQL 执行失败：+msg)
+      ├── service.go                0 CN   0 EN   ✓ No Error calls
+      └── health.go                 0 CN   0 EN   ✓ No Error calls
+
+  LEGEND:
+    CN = Chinese error messages (count)
+    EN = English error messages (count)
+    MIX = Mixed Chinese/English in one message
+
+5. STATISTICS
+--------------
+  Total httpx.Error calls examined:              357
+  Chinese messages (consistent):                  ~270  (76%)
+  English-only messages (inconsistent):             47  (13%)
+  Mixed Chinese/English messages:                    2   (0.6%)
+  Variable/dynamic messages (indeterminate):         5   (1.4%)
+  httpx.Success with English text:                   3   (0.8%)
+
+6. ROOT CAUSE
+--------------
+  The inconsistency follows a clear pattern:
+  - Module-level handlers (modules/*/handlers.go): All Chinese ← written by
+    frontend-backend aligned developers following AGENTS.md conventions.
+  - Platform server handlers (platform/server/*.go): Mixed English/Chinese
+    ← written by multiple developers at different times. English "invalid X"
+    messages are JSON decode validation errors (dev-facing), while
+    writeXxxError() helpers consistently use Chinese (user-facing).
+
+  This suggests the English validation messages were intentionally written
+  in English as "developer errors" (malformed requests expected to be caught
+  by the frontend before submission), while business errors were written in
+  Chinese for end users. However, this distinction is not documented and is
+  inconsistent with the rest of the frontend's Chinese convention.
+
+7. RECOMMENDATION
+------------------
+  Priority: LOW-MEDIUM  —  No runtime bugs, purely cosmetic inconsistency.
+
+  ┌────────────┬──────────────────────────────────────────────────────┐
+  │ Priority   │ Action                                                │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ MEDIUM     │ Convert the 47 English validation messages to Chinese │
+  │            │ for consistency with the rest of the codebase.        │
+  │            │ Affected: platform/server/*.go validation checks      │
+  │            │ Pattern: "invalid X request" → "请求格式错误"          │
+  │            │ (or more specific Chinese equivalents)                │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ LOW        │ security/handlers.go:686 — consider "操作必须为"       │
+  │            │ "approve" "或" "reject" → use Chinese "批准/拒绝" if   │
+  │            │ the UI action labels are also in Chinese              │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ DEFERRED   │ development.go:113 "SQL 执行失败："+msg — the English  │
+  │            │ portion comes from Drift SDK errors; acceptable.      │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ DEFERRED   │ standard.go:187/347/519 — stub messages for           │
+  │            │ unimplemented features; resolve when implementing.    │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ DEFERRED   │ 5 dynamic msg variable calls — properly guarded by    │
+  │            │ strings.Contains(); no action needed.                 │
+  ├────────────┼──────────────────────────────────────────────────────┤
+  │ DOC        │ Add a convention note to AGENTS.md or a backend style │
+  │            │ guide: "All httpx.Error message strings must be       │
+  │            │ Chinese, including JSON decode validation errors."    │
+  └────────────┴──────────────────────────────────────────────────────┘
+
+8. FILES EXAMINED
+------------------
+  backend/internal/modules/standard/handlers.go
+  backend/internal/modules/security/handlers.go
+  backend/internal/modules/quality/handlers.go
+  backend/internal/platform/server/server.go
+  backend/internal/platform/server/auth.go
+  backend/internal/platform/server/system.go
+  backend/internal/platform/server/system_phase2.go
+  backend/internal/platform/server/assets.go
+  backend/internal/platform/server/ai.go
+  backend/internal/platform/server/tagdict.go
+  backend/internal/platform/server/metadata.go
+  backend/internal/platform/server/approvals.go
+  backend/internal/platform/server/development.go
+  backend/internal/platform/server/tasks.go
+  backend/internal/platform/server/service.go
+  backend/internal/platform/server/health.go
+  (Total: 16 files with handler functions; 59 Go files scanned overall)
+
+9. SEARCH PATTERNS USED
+------------------------
+  grep "httpx\.Error("  → 357 matches
+  grep "httpx\.Success(" → 271 matches
+  Manual CJK/ASCII pattern inspection on all message strings.

@@ -5,7 +5,7 @@ from datetime import datetime
 from playwright.sync_api import sync_playwright
 
 BASE_URL = "https://127.0.0.1:5174"
-EVIDENCE_DIR = "/data/DataGov/.omo/evidence"
+EVIDENCE_DIR = "/root/qoder/DataGov/.omo/evidence"
 SCREENSHOT_DIR = os.path.join(EVIDENCE_DIR, "screenshots")
 os.makedirs(SCREENSHOT_DIR, exist_ok=True)
 

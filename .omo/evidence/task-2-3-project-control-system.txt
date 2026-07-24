@@ -1,0 +1,31 @@
+=== Task 2-3: modules/standard/ Go Package Skeleton ===
+Date: 2026-06-28
+
+=== Deliverable ===
+backend/internal/modules/standard/service.go
+
+=== Contents ===
+- Package: standard
+- Service struct with db *pgxpool.Pool field
+- New(pool *pgxpool.Pool) *Service constructor
+- 5 row types with db struct tags matching migration 000018 columns:
+  - standardDefRow (10 columns: id, code, name, domain, data_type, length, description, status, created_at, updated_at)
+  - standardMapRow (9 columns: id, standard_id, database, table_name, field_name, transform_rule, status, created_at, updated_at)
+  - standardEvalRow (8 columns: id, name, period, score, status, created_at, updated_at)
+  - codeRow (10 columns: id, code, name, category, description, status, value_count, created_at, updated_at)
+  - codeValueRow (9 columns: id, code_set_id, code, name, description, sort_order, status, created_at, updated_at)
+
+=== Verification ===
+Command: /usr/local/go/bin/go vet ./backend/internal/modules/standard/
+Exit code: 0
+Output: (clean)
+
+Command: /usr/local/go/bin/go build ./backend/...
+Exit code: 0
+Output: (clean)
+
+=== Note ===
+backend/internal/modules/service/ directory does NOT exist yet (service stub worker has not been executed).
+
+=== Result ===
+PASS

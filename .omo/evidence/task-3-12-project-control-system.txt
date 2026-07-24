@@ -1,0 +1,27 @@
+Task: 3.12 - Add notification template management CRUD routes
+Date: 2026-06-29
+
+## Changes Made
+
+### 1. Service layer — `backend/internal/modules/system/service.go`
+- Added `CreateNotificationTemplateRequest` and `UpdateNotificationTemplateRequest` types
+- Added `CreateNotificationTemplate` — INSERT into notification_templates with audit logging
+- Added `UpdateNotificationTemplate` — UPDATE notification_templates with audit logging
+- Added `DeleteNotificationTemplate` — DELETE from notification_templates with audit logging
+- Added action labels for 3 new audit actions
+
+### 2. Handler layer — `backend/internal/platform/server/system_phase2.go`
+- `handleCreateNotificationTemplate` — POST, decodes JSON and delegates to service
+- `handleGetNotificationTemplate` — GET {id}, filters from list response
+- `handleUpdateNotificationTemplate` — PUT {id}, decodes JSON and delegates to service
+- `handleDeleteNotificationTemplate` — DELETE {id}, delegates to service, returns nil data on success
+
+### 3. Routes — `backend/internal/platform/server/server.go`
+- `POST /api/v1/system/notification-templates` → handleCreateNotificationTemplate
+- `GET /api/v1/system/notification-templates/{id}` → handleGetNotificationTemplate
+- `PUT /api/v1/system/notification-templates/{id}` → handleUpdateNotificationTemplate
+- `DELETE /api/v1/system/notification-templates/{id}` → handleDeleteNotificationTemplate
+
+## Verification
+- `go vet ./backend/...`: PASS (no output)
+- `go build ./backend/...`: PASS (no output)

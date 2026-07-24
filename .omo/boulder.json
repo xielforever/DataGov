@@ -1,14 +1,14 @@
 {
   "schema_version": 2,
-  "active_work_id": "project-control-system",
+  "active_work_id": "drift-vault-hardening",
   "works": {
-    "project-control-system": {
-      "work_id": "project-control-system",
-      "active_plan": ".omo/plans/project-control-system.md",
-      "plan_name": "project-control-system",
-      "session_ids": ["opencode:<current_session>"],
+    "drift-vault-hardening": {
+      "work_id": "drift-vault-hardening",
+      "active_plan": ".omo/plans/drift-vault-hardening.md",
+      "plan_name": "drift-vault-hardening",
+      "session_ids": ["codex:drift-vault-hardening-session"],
       "status": "active",
-      "worktree_path": null
+      "worktree_path": "/root/qoder/DataGov/.worktrees/drift-vault-hardening"
     }
   }
 }

@@ -1,0 +1,46 @@
+task-5-2-project-control-system
+===============================
+Status: PASS
+Created: 2026-06-29
+
+Summary
+-------
+Created Go table-driven integration tests for the security module using pgxmock v4.
+5 test functions all pass (PASS, 0.008s).
+
+Changes
+-------
+1. backend/internal/modules/security/service.go
+   - Added PgxPool interface (satisfied by *pgxpool.Pool and *pgxmock.Pool)
+   - Changed Service.db from *pgxpool.Pool to PgxPool
+   - Changed New() parameter from *pgxpool.Pool to PgxPool
+
+2. backend/go.mod / go.sum
+   - Added github.com/pashagolub/pgxmock/v4 v4.9.0
+
+3. backend/internal/modules/security/service_test.go (NEW)
+   - TestGetSecurityLevelRule — QueryRow returns rule, verify all fields
+   - TestGetSecurityLevelRule_NotFound — QueryRow returns pgx.ErrNoRows, verify 404
+   - TestCreateSecurityLevelRule — Exec INSERT, verify generated ID has slr_ prefix
+   - TestListDataMaskPolicies — Query returns multiple mask policy rows
+   - TestCreateDataMaskPolicy — Exec INSERT, verify generated ID has dmp_ prefix
+
+Test Output
+-----------
+=== RUN   TestGetSecurityLevelRule
+--- PASS: TestGetSecurityLevelRule (0.00s)
+    --- PASS: TestGetSecurityLevelRule/existing_rule_returns_200_with_fields (0.00s)
+=== RUN   TestGetSecurityLevelRule_NotFound
+--- PASS: TestGetSecurityLevelRule_NotFound (0.00s)
+    --- PASS: TestGetSecurityLevelRule_NotFound/nonexistent_rule_returns_404 (0.00s)
+=== RUN   TestCreateSecurityLevelRule
+--- PASS: TestCreateSecurityLevelRule (0.00s)
+    --- PASS: TestCreateSecurityLevelRule/create_rule_returns_generated_slr__id (0.00s)
+=== RUN   TestListDataMaskPolicies
+--- PASS: TestListDataMaskPolicies (0.00s)
+    --- PASS: TestListDataMaskPolicies/list_policies_returns_multiple_rows (0.00s)
+=== RUN   TestCreateDataMaskPolicy
+--- PASS: TestCreateDataMaskPolicy (0.00s)
+    --- PASS: TestCreateDataMaskPolicy/create_policy_returns_generated_dmp__id (0.00s)
+PASS
+ok  datagov/backend/internal/modules/security  0.008s
