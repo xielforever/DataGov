@@ -12,6 +12,7 @@ jobs:
   frontend-build:
     name: Frontend build
     runs-on: windows-latest
+    needs: [frontend-lint, frontend-tests]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,8 +65,19 @@ jobs:
         run: npm ci
 
       - name: TypeScript type check
-        continue-on-error: true # TODO: remove after fixing 343 pre-existing TS errors
         run: npx tsc --noEmit
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    needs: frontend-lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run
 
   e2e-tests:
     name: E2E tests
