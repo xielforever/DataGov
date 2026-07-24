@@ -155,8 +155,8 @@ export default function StandardDef() {
         return false;
       if (
         searchKeyword &&
-        !item.name.toLowerCase().includes(searchKeyword.toLowerCase()) &&
-        !item.code.toLowerCase().includes(searchKeyword.toLowerCase())
+        !(item.name ?? "").toLowerCase().includes(searchKeyword.toLowerCase()) &&
+        !(item.code ?? "").toLowerCase().includes(searchKeyword.toLowerCase())
       ) {
         return false;
       }
@@ -422,7 +422,7 @@ export default function StandardDef() {
           </thead>
           <tbody>
             {sortedItems.map((item) => {
-              const status = STATUS_CONFIG[item.status];
+              const status = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.draft;
               return (
                 <tr
                   key={item.id}
@@ -470,7 +470,7 @@ export default function StandardDef() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2 text-xs text-slate-300">
                       <div className="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-pink-500 text-[10px] font-semibold text-white">
-                        {item.owner.charAt(0)}
+                        {item.owner ? item.owner.charAt(0) : "?"}
                       </div>
                       {item.owner}
                     </div>
@@ -935,12 +935,12 @@ export default function StandardDef() {
                           {currentStandard.name}
                         </h2>
                         <span
-                          className={`px-2 py-0.5 text-[10px] rounded border ${STATUS_CONFIG[currentStandard.status as StandardStatus].border} ${STATUS_CONFIG[currentStandard.status as StandardStatus].bg} ${STATUS_CONFIG[currentStandard.status as StandardStatus].color}`}
+                          className={`px-2 py-0.5 text-[10px] rounded border ${(STATUS_CONFIG[currentStandard.status as StandardStatus] ?? STATUS_CONFIG.draft).border} ${(STATUS_CONFIG[currentStandard.status as StandardStatus] ?? STATUS_CONFIG.draft).bg} ${(STATUS_CONFIG[currentStandard.status as StandardStatus] ?? STATUS_CONFIG.draft).color}`}
                         >
                           {
-                            STATUS_CONFIG[
+                            (STATUS_CONFIG[
                               currentStandard.status as StandardStatus
-                            ].label
+                            ] ?? STATUS_CONFIG.draft).label
                           }
                         </span>
                       </div>
@@ -1082,9 +1082,9 @@ export default function StandardDef() {
                       <div className="text-sm text-white font-medium">
                         当前状态:{" "}
                         {
-                          STATUS_CONFIG[
+                          (STATUS_CONFIG[
                             currentStandard.status as StandardStatus
-                          ].label
+                          ] ?? STATUS_CONFIG.draft).label
                         }
                       </div>
                       <div className="text-xs text-slate-500 mt-1">

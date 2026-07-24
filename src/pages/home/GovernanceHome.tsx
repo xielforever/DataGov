@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Archive,
   ArrowRight,
@@ -8,12 +9,18 @@ import {
   ClipboardCheck,
   Code2,
   Database,
+  Eye,
+  FileCheck,
   FileSearch,
   GitBranch,
+  Globe,
+  HardDrive,
   Layers3,
+  Lock,
   Network,
   RotateCcw,
   ShieldCheck,
+  Upload,
 } from "lucide-react";
 import { fetchHomeGovernanceOverview } from "../../services/api";
 import ErrorFallback from '../../components/common/ErrorFallback';
@@ -25,17 +32,25 @@ type Severity = "P1" | "P2" | "P3";
 type Tone = "cyan" | "sky" | "teal" | "amber" | "rose" | "violet" | "lime";
 
 const iconMap = {
+  activity: Activity,
   alert: AlertTriangle,
+  api: Globe,
   archive: Archive,
   boxes: Boxes,
   branch: GitBranch,
   clipboard: ClipboardCheck,
   code: Code2,
   database: Database,
+  eye: Eye,
+  fileCheck: FileCheck,
+  gitBranch: GitBranch,
+  hardDrive: HardDrive,
+  lock: Lock,
   network: Network,
   rotate: RotateCcw,
   search: FileSearch,
   shield: ShieldCheck,
+  upload: Upload,
 };
 
 type IconKey = keyof typeof iconMap;

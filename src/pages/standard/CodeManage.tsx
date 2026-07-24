@@ -208,8 +208,8 @@ export default function CodeManage() {
       if (selectedType !== "all" && cs.type !== selectedType) return false;
       if (
         searchKeyword &&
-        !cs.name.toLowerCase().includes(searchKeyword.toLowerCase()) &&
-        !cs.code.toLowerCase().includes(searchKeyword.toLowerCase())
+        !(cs.name ?? "").toLowerCase().includes(searchKeyword.toLowerCase()) &&
+        !(cs.code ?? "").toLowerCase().includes(searchKeyword.toLowerCase())
       ) {
         return false;
       }
@@ -366,7 +366,7 @@ export default function CodeManage() {
           </thead>
           <tbody className="divide-y divide-slate-800/50">
             {filteredCodeSets.map((cs) => {
-              const status = STATUS_CONFIG[cs.status];
+              const status = STATUS_CONFIG[cs.status] ?? STATUS_CONFIG.draft;
               return (
                 <tr
                   key={cs.id}
@@ -412,7 +412,7 @@ export default function CodeManage() {
                   <td className="px-5 py-3" onClick={() => openDetail(cs)}>
                     <div className="flex items-center gap-2 text-xs text-slate-300">
                       <div className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-[10px] text-white">
-                        {cs.creator.charAt(0)}
+                        {cs.creator ? cs.creator.charAt(0) : "?"}
                       </div>
                       {cs.creator}
                     </div>

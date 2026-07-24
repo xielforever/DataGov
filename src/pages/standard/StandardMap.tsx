@@ -137,11 +137,11 @@ export default function StandardMap() {
         return false;
       if (
         searchKeyword &&
-        !item.standardName
+        !(item.standardName ?? "")
           .toLowerCase()
           .includes(searchKeyword.toLowerCase()) &&
-        !item.tableName.toLowerCase().includes(searchKeyword.toLowerCase()) &&
-        !item.columnName.toLowerCase().includes(searchKeyword.toLowerCase())
+        !(item.tableName ?? "").toLowerCase().includes(searchKeyword.toLowerCase()) &&
+        !(item.columnName ?? "").toLowerCase().includes(searchKeyword.toLowerCase())
       ) {
         return false;
       }
@@ -445,10 +445,10 @@ export default function StandardMap() {
           </thead>
           <tbody>
             {filteredData.map((item) => {
-              const status = STATUS_CONFIG[item.status];
+              const status = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.mapped;
               const isTypeMatch =
-                item.standardType.toLowerCase() ===
-                item.columnType.toLowerCase();
+                (item.standardType ?? "").toLowerCase() ===
+                (item.columnType ?? "").toLowerCase();
               return (
                 <tr
                   key={item.id}

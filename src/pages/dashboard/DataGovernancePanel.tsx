@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   Database,
-  FileCheck,
   ShieldCheck,
   CheckCircle2,
   TrendingUp,
