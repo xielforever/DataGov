@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { registerUser } from "../../services/api";
 
 interface RegisterFormProps {
   onSwitchToLogin: () => void;
@@ -114,7 +115,11 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
   };
 
   const validateBasicInfo = () => {
-    if (!formData.username.trim() || !formData.email.trim() || !formData.phone.trim()) {
+    if (
+      !formData.username.trim() ||
+      !formData.email.trim() ||
+      !formData.phone.trim()
+    ) {
       triggerError("请填写姓名、企业邮箱和手机号码");
       return false;
     }
@@ -129,7 +134,7 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
     return true;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (step === 1) {
       if (!validateBasicInfo()) return;
@@ -137,12 +142,19 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
       return;
     }
 
-    if (!formData.password || !formData.confirmPassword || !formData.captcha || !agreed) {
+    if (
+      !formData.password ||
+      !formData.confirmPassword ||
+      !formData.captcha ||
+      !agreed
+    ) {
       triggerError("请填写安全密码、验证码，并勾选服务协议");
       return;
     }
     if (strength.level < 3) {
-      triggerError("密码强度不足，至少包含大小写字母、数字或特殊字符中的多类组合");
+      triggerError(
+        "密码强度不足，至少包含大小写字母、数字或特殊字符中的多类组合",
+      );
       return;
     }
     if (formData.password !== formData.confirmPassword) {
@@ -156,13 +168,26 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
 
     clearCaptchaTimer();
     setLoading(true);
-    setTimeout(() => {
+    try {
+      await registerUser({
+        username: formData.email.trim(),
+        password: formData.password,
+        email: formData.email.trim(),
+        realName: formData.username.trim() || undefined,
+      });
       setLoading(false);
       setSuccess(true);
       setTimeout(() => {
         onSwitchToLogin();
       }, 1500);
-    }, 1200);
+    } catch (error) {
+      setLoading(false);
+      setErrorMessage(
+        error instanceof Error ? error.message : "注册失败，请稍后重试",
+      );
+      setShake(true);
+      setTimeout(() => setShake(false), 600);
+    }
   };
 
   const renderInput = (
@@ -184,7 +209,9 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
       </label>
       <div
         className={`flex items-center rounded-xl border bg-slate-900/50 px-4 py-3.5 transition-all duration-200 ${
-          focused === key ? "border-cyan-500/80 shadow-lg shadow-cyan-500/5" : "border-white/5 hover:border-white/10"
+          focused === key
+            ? "border-cyan-500/80 shadow-lg shadow-cyan-500/5"
+            : "border-white/5 hover:border-white/10"
         }`}
       >
         <input
@@ -197,7 +224,9 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
           placeholder={label}
         />
         {rightElement || (
-          <span className={`transition-colors duration-200 ${focused === key ? "text-cyan-400" : "text-slate-500"}`}>
+          <span
+            className={`transition-colors duration-200 ${focused === key ? "text-cyan-400" : "text-slate-500"}`}
+          >
             {icon}
           </span>
         )}
@@ -206,16 +235,27 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
   );
 
   return (
-    <div className={`relative mx-auto w-full max-w-md transition-all duration-300 ${shake ? "animate-shake" : ""}`}>
+    <div
+      className={`relative mx-auto w-full max-w-md transition-all duration-300 ${shake ? "animate-shake" : ""}`}
+    >
       <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0f172a]/60 p-8 shadow-2xl backdrop-blur-xl">
         <div className="pointer-events-none absolute inset-0 rounded-3xl bg-gradient-to-br from-cyan-500/10 via-transparent to-violet-500/10" />
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent" />
 
         <div className="mb-6 flex flex-col items-center gap-3">
           <div className="relative lg:hidden">
-            <div className="absolute inset-0 animate-ping rounded-full bg-cyan-500/20" style={{ animationDuration: "3s" }} />
+            <div
+              className="absolute inset-0 animate-ping rounded-full bg-cyan-500/20"
+              style={{ animationDuration: "3s" }}
+            />
             <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-indigo-600 shadow-md">
-              <svg className="h-7 w-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <svg
+                className="h-7 w-7 text-white"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
                 <rect x="2" y="2" width="20" height="8" rx="2" />
                 <rect x="2" y="14" width="20" height="8" rx="2" />
                 <line x1="6" y1="6" x2="6.01" y2="6" />
@@ -227,7 +267,9 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
             <h1 className="bg-gradient-to-r from-slate-100 via-white to-emerald-300 bg-clip-text text-2xl font-bold tracking-tight text-transparent">
               注册企业账户
             </h1>
-            <p className="mt-1 text-xs text-slate-400">加入数据治理开发平台，开启数据资产管理之旅</p>
+            <p className="mt-1 text-xs text-slate-400">
+              加入数据治理开发平台，开启数据资产管理之旅
+            </p>
           </div>
         </div>
 
@@ -235,29 +277,49 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
           <div className="flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
-                step >= 1 ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-lg shadow-cyan-500/30" : "border border-slate-700 bg-slate-800 text-slate-500"
+                step >= 1
+                  ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-lg shadow-cyan-500/30"
+                  : "border border-slate-700 bg-slate-800 text-slate-500"
               }`}
             >
               {step > 1 ? (
-                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3}>
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  strokeWidth={3}
+                >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
               ) : (
                 "1"
               )}
             </div>
-            <span className={`text-xs ${step >= 1 ? "text-slate-300" : "text-slate-600"}`}>基本信息</span>
+            <span
+              className={`text-xs ${step >= 1 ? "text-slate-300" : "text-slate-600"}`}
+            >
+              基本信息
+            </span>
           </div>
-          <div className={`h-px w-10 transition-all duration-500 ${step >= 2 ? "bg-gradient-to-r from-cyan-500 to-indigo-500" : "bg-slate-700"}`} />
+          <div
+            className={`h-px w-10 transition-all duration-500 ${step >= 2 ? "bg-gradient-to-r from-cyan-500 to-indigo-500" : "bg-slate-700"}`}
+          />
           <div className="flex items-center gap-2">
             <div
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${
-                step >= 2 ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-lg shadow-cyan-500/30" : "border border-slate-700 bg-slate-800 text-slate-500"
+                step >= 2
+                  ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-lg shadow-cyan-500/30"
+                  : "border border-slate-700 bg-slate-800 text-slate-500"
               }`}
             >
               2
             </div>
-            <span className={`text-xs ${step >= 2 ? "text-slate-300" : "text-slate-600"}`}>安全设置</span>
+            <span
+              className={`text-xs ${step >= 2 ? "text-slate-300" : "text-slate-600"}`}
+            >
+              安全设置
+            </span>
           </div>
         </div>
 
@@ -273,7 +335,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
               {renderInput(
                 "username",
                 "姓名 / 花名",
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                   <circle cx="12" cy="7" r="4" />
                 </svg>,
@@ -281,7 +349,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
               {renderInput(
                 "email",
                 "企业邮箱",
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <rect x="2" y="4" width="20" height="16" rx="2" />
                   <path d="M22 7l-10 5L2 7" />
                 </svg>,
@@ -290,7 +364,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
               {renderInput(
                 "phone",
                 "手机号码",
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
                   <line x1="12" y1="18" x2="12.01" y2="18" />
                 </svg>,
@@ -299,7 +379,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
               {renderInput(
                 "department",
                 "部门 / 团队（选填）",
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                   <polyline points="9 22 9 12 15 12 15 22" />
                 </svg>,
@@ -319,12 +405,24 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 >
                   {showPassword ? (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
                       <line x1="1" y1="1" x2="23" y2="23" />
                     </svg>
                   ) : (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
@@ -336,12 +434,21 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 <div className="flex animate-fadeIn items-center gap-2 px-1">
                   <div className="flex flex-1 gap-1">
                     {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className={`h-1 flex-1 rounded-full transition-all duration-300 ${i <= strength.level ? strength.color : "bg-slate-700"}`} />
+                      <div
+                        key={i}
+                        className={`h-1 flex-1 rounded-full transition-all duration-300 ${i <= strength.level ? strength.color : "bg-slate-700"}`}
+                      />
                     ))}
                   </div>
                   <span
                     className={`text-xs ${
-                      strength.level <= 1 ? "text-red-400" : strength.level <= 2 ? "text-yellow-400" : strength.level <= 3 ? "text-emerald-400" : "text-cyan-400"
+                      strength.level <= 1
+                        ? "text-red-400"
+                        : strength.level <= 2
+                          ? "text-yellow-400"
+                          : strength.level <= 3
+                            ? "text-emerald-400"
+                            : "text-cyan-400"
                     }`}
                   >
                     {strength.text}
@@ -358,15 +465,29 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   className="text-slate-500 transition-colors hover:text-slate-300"
-                  aria-label={showConfirmPassword ? "隐藏确认密码" : "显示确认密码"}
+                  aria-label={
+                    showConfirmPassword ? "隐藏确认密码" : "显示确认密码"
+                  }
                 >
                   {showConfirmPassword ? (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
                       <line x1="1" y1="1" x2="23" y2="23" />
                     </svg>
                   ) : (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
@@ -378,21 +499,30 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 <div className="group relative">
                   <label
                     className={`absolute left-4 z-10 text-xs font-medium transition-all duration-200 ${
-                      focused === "captcha" || formData.captcha ? "-top-2.5 rounded bg-[#0f172a] px-1 text-cyan-400" : "top-3.5 text-slate-400"
+                      focused === "captcha" || formData.captcha
+                        ? "-top-2.5 rounded bg-[#0f172a] px-1 text-cyan-400"
+                        : "top-3.5 text-slate-400"
                     }`}
                   >
                     邮箱 / 手机验证码
                   </label>
                   <div
                     className={`flex items-center rounded-xl border bg-slate-900/50 px-4 py-3.5 transition-all duration-200 ${
-                      focused === "captcha" ? "border-cyan-500/80 shadow-lg shadow-cyan-500/5" : "border-white/5 hover:border-white/10"
+                      focused === "captcha"
+                        ? "border-cyan-500/80 shadow-lg shadow-cyan-500/5"
+                        : "border-white/5 hover:border-white/10"
                     }`}
                   >
                     <input
                       type="text"
                       inputMode="numeric"
                       value={formData.captcha}
-                      onChange={(e) => updateField("captcha", e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onChange={(e) =>
+                        updateField(
+                          "captcha",
+                          e.target.value.replace(/\D/g, "").slice(0, 6),
+                        )
+                      }
                       onFocus={() => setFocused("captcha")}
                       onBlur={() => setFocused(null)}
                       className="flex-1 bg-transparent text-sm text-slate-200 outline-none placeholder:text-transparent"
@@ -404,7 +534,9 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                       onClick={sendCaptcha}
                       disabled={captchaSent}
                       className={`ml-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
-                        captchaSent ? "cursor-not-allowed bg-slate-800 text-slate-500" : "border border-cyan-500/20 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20"
+                        captchaSent
+                          ? "cursor-not-allowed bg-slate-800 text-slate-500"
+                          : "border border-cyan-500/20 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20"
                       }`}
                     >
                       {captchaSent ? `${countdown}s 后重发` : "获取验证码"}
@@ -413,7 +545,10 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 </div>
                 {captchaSent && (
                   <div className="mt-2 rounded-lg border border-cyan-500/20 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">
-                    验证码已发送至 {captchaTarget}，演示验证码：<span className="font-mono font-semibold">{captchaCode}</span>
+                    验证码已发送至 {captchaTarget}，演示验证码：
+                    <span className="font-mono font-semibold">
+                      {captchaCode}
+                    </span>
                   </div>
                 )}
               </div>
@@ -427,9 +562,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 />
                 <span>
                   我已阅读并同意
-                  <span className="cursor-pointer text-cyan-400/80 hover:text-cyan-300">《数据治理平台服务条款》</span>
+                  <span className="cursor-pointer text-cyan-400/80 hover:text-cyan-300">
+                    《数据治理平台服务条款》
+                  </span>
                   与
-                  <span className="cursor-pointer text-cyan-400/80 hover:text-cyan-300">《数据安全隐私政策》</span>
+                  <span className="cursor-pointer text-cyan-400/80 hover:text-cyan-300">
+                    《数据安全隐私政策》
+                  </span>
                 </span>
               </label>
             </div>
@@ -443,7 +582,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 className="group relative flex-shrink-0 overflow-hidden rounded-xl border border-white/10 bg-slate-800/50 px-5 py-3 text-sm font-medium text-slate-300 transition-all duration-300 hover:border-white/20 hover:bg-slate-800/80"
               >
                 <span className="flex items-center gap-1.5">
-                  <svg className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                  <svg
+                    className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-1"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
                     <line x1="19" y1="12" x2="5" y2="12" />
                     <polyline points="12 19 5 12 12 5" />
                   </svg>
@@ -461,15 +606,30 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
               <span className="relative flex items-center justify-center gap-2">
                 {loading ? (
                   <>
-                    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeOpacity={0.2} />
+                    <svg
+                      className="h-4 w-4 animate-spin"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        strokeOpacity={0.2}
+                      />
                       <path d="M12 3a9 9 0 019 9" />
                     </svg>
                     正在创建账户...
                   </>
                 ) : success ? (
                   <>
-                    <svg className="h-4 w-4 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+                    <svg
+                      className="h-4 w-4 text-emerald-300"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2.5}
+                    >
                       <polyline points="20 6 9 17 4 12" />
                     </svg>
                     注册成功，即将返回登录
@@ -477,7 +637,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 ) : step === 1 ? (
                   <>
                     下一步：安全设置
-                    <svg className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <line x1="5" y1="12" x2="19" y2="12" />
                       <polyline points="12 5 19 12 12 19" />
                     </svg>
@@ -485,7 +651,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                 ) : (
                   <>
                     提交注册
-                    <svg className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <svg
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
                       <line x1="5" y1="12" x2="19" y2="12" />
                       <polyline points="12 5 19 12 12 19" />
                     </svg>
@@ -507,7 +679,13 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
           onClick={onSwitchToLogin}
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/5 bg-slate-800/30 py-3 text-sm font-medium text-slate-300 transition-all duration-200 hover:border-cyan-500/30 hover:bg-slate-800/60 hover:text-cyan-300"
         >
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <svg
+            className="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
             <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
             <polyline points="10 17 15 12 10 7" />
             <line x1="15" y1="12" x2="3" y2="12" />
@@ -516,7 +694,12 @@ export default function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
         </button>
 
         <div className="mt-6 flex items-center justify-center gap-2 border-t border-white/5 pt-4 text-[10px] text-slate-500">
-          <svg className="h-3.5 w-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg
+            className="h-3.5 w-3.5 text-emerald-500"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"

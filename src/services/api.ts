@@ -2,6 +2,10 @@ import type {
   AuthUser,
   LoginRequestData,
   LoginResponseData,
+  ForgotPasswordResponse,
+  ResetPasswordResponse,
+  RegisterData,
+  RegisterResponse,
   CreateQualityRuleData,
   CreateCheckBatchData,
   CreateReportData,
@@ -52,6 +56,7 @@ import type {
   UpdateAiConversationData,
   AiAssistantResponse,
   IamPermission,
+  GovernanceOverviewData,
 } from "../types/api";
 
 // 相对路径，Vite dev proxy 转发到 Go 后端，生产环境由 nginx/CDN 反向代理
@@ -119,6 +124,13 @@ export const login = (data: LoginRequestData) =>
     body: JSON.stringify(data),
   }) as Promise<LoginResponseData>;
 
+export const registerUser = (data: RegisterData) =>
+  fetchJson("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  }) as Promise<RegisterResponse>;
+
 export const fetchCurrentUser = () =>
   fetchJson("/auth/me") as Promise<AuthUser>;
 
@@ -127,9 +139,23 @@ export const logout = () =>
     method: "POST",
   }) as Promise<{ success: boolean }>;
 
+export const forgotPassword = (email: string) =>
+  fetchJson("/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  }) as Promise<ForgotPasswordResponse>;
+
+export const resetPassword = (token: string, newPassword: string) =>
+  fetchJson("/auth/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, newPassword }),
+  }) as Promise<ResetPasswordResponse>;
+
 // Home
-export const fetchHomeGovernanceOverview = () =>
-  fetchJson("/home/governance-overview");
+export const fetchHomeGovernanceOverview =
+  (): Promise<GovernanceOverviewData> => fetchJson("/home/governance-overview");
 
 // AI Assistant
 export const fetchAiCapabilities = () => fetchJson("/ai/capabilities");

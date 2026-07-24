@@ -23,6 +23,22 @@ export interface LoginResponseData {
   user: AuthUser;
 }
 
+export interface RegisterData {
+  username: string;
+  password: string;
+  email: string;
+  realName?: string;
+}
+
+export interface RegisterResponse {
+  id: string;
+  username: string;
+  realName: string;
+  email: string;
+  status: string;
+  createdAt: string;
+}
+
 export interface CreateQualityRuleData {
   name: string;
   category: string;
@@ -81,7 +97,12 @@ export interface RegisterAssetTablesData {
   dataSourceId: string;
   databaseId?: string | null;
   tableIds?: string[];
-  tables?: Array<{ id?: string; name: string; database: string; schema?: string }>;
+  tables?: Array<{
+    id?: string;
+    name: string;
+    database: string;
+    schema?: string;
+  }>;
   assetName?: string;
   businessDomain?: string;
   domain?: string;
@@ -119,7 +140,7 @@ export interface DriftBindingResult {
 
 // 创建数据源返回的 Drift 注册状态（CONTRACT.md §5：创建不依赖 Drift，但反馈注册结果）
 export interface DriftRegistration {
-  registered: boolean;        // 至少一个实例注册成功
+  registered: boolean; // 至少一个实例注册成功
   message: string;
   bindings: DriftBindingResult[]; // 每个选中实例的注册明细
 }
@@ -142,13 +163,13 @@ export interface DriftInstanceInfo {
 
 // Drift 支持的数据源类型（从 Drift 实例动态读取，前端据此渲染类型选择列表）
 export interface SupportedDbTypeInfo {
-  type: string;        // 类型标识（DataGov 存储用），如 "MySQL"
-  dbType: string;      // Drift 注册用 db_type，如 "mysql"
+  type: string; // 类型标识（DataGov 存储用），如 "MySQL"
+  dbType: string; // Drift 注册用 db_type，如 "mysql"
   displayName: string; // 前端展示名
-  category: string;    // 分类：关系型 / 大数据 / NoSQL / OLAP ...
+  category: string; // 分类：关系型 / 大数据 / NoSQL / OLAP ...
   defaultPort: number; // 默认端口
   registrable?: boolean; // Drift 数据面当前是否实际可注册连接（true=已接入，false=待接入）
-  sources?: string[];  // 合并自哪些 Drift 实例（联邦多实例 fan-out，可选）
+  sources?: string[]; // 合并自哪些 Drift 实例（联邦多实例 fan-out，可选）
 }
 
 // 数据源 ↔ Drift 实例绑定的展示视图（详情抽屉「已绑定 Drift 实例」用）。
@@ -159,7 +180,7 @@ export interface DriftBindingInfo {
   endpoint: string;
   tags: Record<string, string>;
   connName: string;
-  registerStatus: 'registered' | 'failed' | 'pending';
+  registerStatus: "registered" | "failed" | "pending";
   registerMessage: string;
   registeredAt: string;
   updatedAt: string;
@@ -168,13 +189,13 @@ export interface DriftBindingInfo {
 // Drift 数据面集成状态（系统管理 → 数据面集成页）。
 // 联邦多实例：Instances 为每个 Drift 实例的探活结果；OverallStatus 为聚合判定。
 export interface DriftIntegrationStatus {
-  configured: boolean;       // driftClient 是否已配置
-  reachable: boolean;        // 至少一个实例可达
-  overallStatus: string;     // all_up / some_down / all_down / no_instances / not_configured
+  configured: boolean; // driftClient 是否已配置
+  reachable: boolean; // 至少一个实例可达
+  overallStatus: string; // all_up / some_down / all_down / no_instances / not_configured
   instances: DriftInstanceStatus[]; // 每个 Drift 实例的探活结果
-  registeredCount: number;   // 所有实例 governed 连接数之和
-  checkedAt: string;         // 最近检查时间（UTC RFC3339）
-  message: string;           // 不可达/未配置/部分降级时的说明
+  registeredCount: number; // 所有实例 governed 连接数之和
+  checkedAt: string; // 最近检查时间（UTC RFC3339）
+  message: string; // 不可达/未配置/部分降级时的说明
 }
 
 // 单个 Drift 实例的状态。
@@ -183,27 +204,27 @@ export interface DriftInstanceStatus {
   endpoint: string;
   tags: Record<string, string>;
   reachable: boolean;
-  status: string;   // ok/UP/...；不可达时为 "unreachable"
+  status: string; // ok/UP/...；不可达时为 "unreachable"
   version: string;
-  error: string;    // 不可达时的错误说明
+  error: string; // 不可达时的错误说明
 }
 
 // ---- Drift 标签词表（受控词表）----
 
 // 标签键（如 env / region / cloud）。
 export interface TagKey {
-  id: string;          // 键名本身，如 env
-  name: string;        // 展示名：环境 / 地域
+  id: string; // 键名本身，如 env
+  name: string; // 展示名：环境 / 地域
   description: string;
   sortOrder: number;
 }
 
 // 某键下的一个可选值（如 env 键下 dev）。
 export interface TagValue {
-  id: string;          // 形如 env:dev
+  id: string; // 形如 env:dev
   keyId: string;
-  value: string;       // dev
-  label: string;       // 展示标签：开发 / 生产
+  value: string; // dev
+  label: string; // 展示标签：开发 / 生产
   sortOrder: number;
 }
 
@@ -276,7 +297,7 @@ export interface CreateSyncTaskData {
 }
 
 export interface ProcessApprovalData {
-  action: 'approve' | 'reject';
+  action: "approve" | "reject";
   comment?: string;
 }
 
@@ -346,12 +367,12 @@ export interface UpdateSystemConfigData {
 }
 
 export type AiCapabilityType =
-  | 'write-sql'
-  | 'review-sql'
-  | 'lineage-impact'
-  | 'knowledge-explain'
-  | 'quality-rule'
-  | 'ops-diagnosis';
+  | "write-sql"
+  | "review-sql"
+  | "lineage-impact"
+  | "knowledge-explain"
+  | "quality-rule"
+  | "ops-diagnosis";
 
 export interface AiCapability {
   id: AiCapabilityType;
@@ -409,7 +430,7 @@ export interface AiContextBlock {
 export interface AiConversation {
   id: string;
   title: string;
-  status: 'active' | 'archived' | string;
+  status: "active" | "archived" | string;
   sourceViewId: string;
   sourceUrl: string;
   favorite: boolean;
@@ -421,12 +442,12 @@ export interface AiConversation {
 
 export interface AiConversationMessage {
   id: string;
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   capability?: AiCapabilityType | string;
   content: string;
   summary?: string;
   suggestions?: string[];
-  references?: AiAssistantResponse['references'];
+  references?: AiAssistantResponse["references"];
   tokenUsage?: AiTokenUsage;
   createdAt: string;
   status: string;
@@ -529,7 +550,7 @@ export interface AiToolInfo {
 }
 
 export interface AiFeedbackData {
-  rating: 'up' | 'down' | 'neutral';
+  rating: "up" | "down" | "neutral";
   reason?: string;
   comment?: string;
 }
@@ -539,6 +560,26 @@ export interface AiBehaviorEventData {
   messageId?: string;
   eventType: string;
   eventPayload?: Record<string, unknown>;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+  resetToken?: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+}
+
+export interface GovernanceOverviewData {
+  totalRules: number;
+  activeRules: number;
+  complianceRate: number;
+  reviewCount: number;
+  pendingReviews: number;
+  domainCount: number;
+  issuesResolved: number;
+  resolvedRate: number;
 }
 
 export interface CreateModelData {

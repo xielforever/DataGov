@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { forgotPassword, resetPassword } from "../../services/api";
 
 interface ForgotPasswordFormProps {
   onSwitchToLogin: () => void;
@@ -6,7 +7,9 @@ interface ForgotPasswordFormProps {
 
 type Step = 1 | 2 | 3 | 4;
 
-export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFormProps) {
+export default function ForgotPasswordForm({
+  onSwitchToLogin,
+}: ForgotPasswordFormProps) {
   const [step, setStep] = useState<Step>(1);
   const [account, setAccount] = useState("");
   const [verifyMethod, setVerifyMethod] = useState<"email" | "sms">("email");
@@ -20,6 +23,7 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
   const [shake, setShake] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
+  const [resetToken, setResetToken] = useState("");
 
   const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -66,7 +70,10 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
     if (val && i < 5) codeRefs.current[i + 1]?.focus();
   };
 
-  const handleCodeKeyDown = (i: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleCodeKeyDown = (
+    i: number,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (e.key === "Backspace" && !code[i] && i > 0) {
       codeRefs.current[i - 1]?.focus();
     }
@@ -84,13 +91,16 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
   };
 
   // 步骤 1：发送验证码
-  const handleSendCode = (e: React.FormEvent) => {
+  const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!account) {
       triggerError("请输入您的账户标识");
       return;
     }
-    if (verifyMethod === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)) {
+    if (
+      verifyMethod === "email" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)
+    ) {
       triggerError("企业邮箱格式不正确");
       return;
     }
@@ -99,11 +109,20 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
       return;
     }
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const result = await forgotPassword(account);
+      if (result.resetToken) {
+        setResetToken(result.resetToken);
+      }
       setLoading(false);
       setCountdown(60);
       setStep(2);
-    }, 1200);
+    } catch (error) {
+      setLoading(false);
+      triggerError(
+        error instanceof Error ? error.message : "发送验证码失败，请稍后重试",
+      );
+    }
   };
 
   // 重新发送
@@ -127,7 +146,7 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
   };
 
   // 步骤 3：重置密码
-  const handleResetPassword = (e: React.FormEvent) => {
+  const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || !confirmPassword) {
       triggerError("请填写新的安全密码");
@@ -145,11 +164,21 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
       triggerError("两次输入的密码不一致");
       return;
     }
+    if (!resetToken) {
+      triggerError("验证会话已过期，请重新开始");
+      return;
+    }
     setLoading(true);
-    setTimeout(() => {
+    try {
+      await resetPassword(resetToken, newPassword);
       setLoading(false);
       setStep(4);
-    }, 1500);
+    } catch (error) {
+      setLoading(false);
+      triggerError(
+        error instanceof Error ? error.message : "密码重置失败，请稍后重试",
+      );
+    }
   };
 
   return (
@@ -193,7 +222,8 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {step === 1 && "请验证您的身份信息以重置访问凭据"}
-              {step === 2 && `验证码已发送至您的${verifyMethod === "email" ? "企业邮箱" : "手机"}`}
+              {step === 2 &&
+                `验证码已发送至您的${verifyMethod === "email" ? "企业邮箱" : "手机"}`}
               {step === 3 && "请设置新的安全密码"}
               {step === 4 && "您的访问凭据已更新"}
             </p>
@@ -211,8 +241,8 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                       step > s
                         ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"
                         : step === s
-                        ? "border-amber-500/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)]"
-                        : "border-slate-700 bg-slate-800/40 text-slate-500"
+                          ? "border-amber-500/60 bg-amber-500/20 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)]"
+                          : "border-slate-700 bg-slate-800/40 text-slate-500"
                     }`}
                   >
                     {step > s ? (
@@ -273,7 +303,10 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
 
         {/* === 步骤 1：身份验证 === */}
         {step === 1 && (
-          <form onSubmit={handleSendCode} className="space-y-5 mt-8 animate-fadeIn">
+          <form
+            onSubmit={handleSendCode}
+            className="space-y-5 mt-8 animate-fadeIn"
+          >
             {/* 验证方式选择 */}
             <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/5 bg-slate-900/40 p-1">
               <button
@@ -288,7 +321,15 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                     : "text-slate-500 hover:text-slate-300"
                 }`}
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                   <polyline points="22,6 12,13 2,6" />
                 </svg>
@@ -306,7 +347,15 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                     : "text-slate-500 hover:text-slate-300"
                 }`}
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <rect x="5" y="2" width="14" height="20" rx="2" />
                   <line x1="12" y1="18" x2="12.01" y2="18" />
                 </svg>
@@ -342,13 +391,23 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
 
             {/* 安全提示 */}
             <div className="flex items-start gap-2 rounded-lg border border-cyan-500/15 bg-cyan-500/5 p-3 text-[11px] leading-relaxed text-cyan-200/70">
-              <svg className="h-4 w-4 flex-shrink-0 mt-0.5 text-cyan-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                className="h-4 w-4 flex-shrink-0 mt-0.5 text-cyan-400/70"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <circle cx="12" cy="12" r="10" />
                 <line x1="12" y1="16" x2="12" y2="12" />
                 <line x1="12" y1="8" x2="12.01" y2="8" />
               </svg>
               <span>
-                出于安全考虑，我们将向您的{verifyMethod === "email" ? "企业邮箱" : "注册手机"}发送一次性安全验证码。该验证码 10 分钟内有效。
+                出于安全考虑，我们将向您的
+                {verifyMethod === "email" ? "企业邮箱" : "注册手机"}
+                发送一次性安全验证码。该验证码 10 分钟内有效。
               </span>
             </div>
 
@@ -363,8 +422,17 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
               <span className="relative flex items-center justify-center gap-2">
                 {loading ? (
                   <>
-                    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeOpacity={0.2} />
+                    <svg
+                      className="h-4 w-4 animate-spin"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        strokeOpacity={0.2}
+                      />
                       <path d="M12 3a9 9 0 019 9" />
                     </svg>
                     身份核验中...
@@ -372,7 +440,15 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                 ) : (
                   <>
                     发送安全验证码
-                    <svg className="h-4 w-4 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <line x1="5" y1="12" x2="19" y2="12" />
                       <polyline points="12 5 19 12 12 19" />
                     </svg>
@@ -385,11 +461,22 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
 
         {/* === 步骤 2：验证码校验 === */}
         {step === 2 && (
-          <form onSubmit={handleVerifyCode} className="space-y-5 mt-8 animate-fadeIn">
+          <form
+            onSubmit={handleVerifyCode}
+            className="space-y-5 mt-8 animate-fadeIn"
+          >
             {/* 接收账户展示 */}
             <div className="flex items-center justify-between rounded-lg border border-white/5 bg-slate-900/40 px-3 py-2.5">
               <div className="flex items-center gap-2 min-w-0">
-                <svg className="h-4 w-4 flex-shrink-0 text-amber-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-4 w-4 flex-shrink-0 text-amber-400/70"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   {verifyMethod === "email" ? (
                     <>
                       <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
@@ -402,7 +489,9 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                     </>
                   )}
                 </svg>
-                <span className="text-xs text-slate-300 truncate">{account}</span>
+                <span className="text-xs text-slate-300 truncate">
+                  {account}
+                </span>
               </div>
               <button
                 type="button"
@@ -418,8 +507,13 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
 
             {/* 6 位验证码输入 */}
             <div>
-              <label className="mb-2 block text-xs text-slate-400">请输入 6 位安全验证码</label>
-              <div className="flex justify-between gap-2" onPaste={handleCodePaste}>
+              <label className="mb-2 block text-xs text-slate-400">
+                请输入 6 位安全验证码
+              </label>
+              <div
+                className="flex justify-between gap-2"
+                onPaste={handleCodePaste}
+              >
                 {code.map((c, i) => (
                   <input
                     key={i}
@@ -470,8 +564,17 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
               <span className="relative flex items-center justify-center gap-2">
                 {loading ? (
                   <>
-                    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeOpacity={0.2} />
+                    <svg
+                      className="h-4 w-4 animate-spin"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        strokeOpacity={0.2}
+                      />
                       <path d="M12 3a9 9 0 019 9" />
                     </svg>
                     校验中...
@@ -486,7 +589,10 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
 
         {/* === 步骤 3：重置密码 === */}
         {step === 3 && (
-          <form onSubmit={handleResetPassword} className="space-y-5 mt-8 animate-fadeIn">
+          <form
+            onSubmit={handleResetPassword}
+            className="space-y-5 mt-8 animate-fadeIn"
+          >
             {/* 新密码 */}
             <div className="relative">
               <label
@@ -517,12 +623,28 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
               >
                 {showPassword ? (
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 ) : (
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
@@ -544,13 +666,27 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                   ))}
                 </div>
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-slate-500">密码强度：<span className={
-                    strength === 1 ? "text-red-400" :
-                    strength === 2 ? "text-orange-400" :
-                    strength === 3 ? "text-yellow-400" :
-                    strength === 4 ? "text-emerald-400" : "text-slate-500"
-                  }>{strengthLabel || "请输入"}</span></span>
-                  <span className="text-slate-600">建议 ≥8 位 / 含大小写 / 数字 / 特殊符号</span>
+                  <span className="text-slate-500">
+                    密码强度：
+                    <span
+                      className={
+                        strength === 1
+                          ? "text-red-400"
+                          : strength === 2
+                            ? "text-orange-400"
+                            : strength === 3
+                              ? "text-yellow-400"
+                              : strength === 4
+                                ? "text-emerald-400"
+                                : "text-slate-500"
+                      }
+                    >
+                      {strengthLabel || "请输入"}
+                    </span>
+                  </span>
+                  <span className="text-slate-600">
+                    建议 ≥8 位 / 含大小写 / 数字 / 特殊符号
+                  </span>
                 </div>
               </div>
             )}
@@ -576,22 +712,44 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                   confirmPassword && newPassword !== confirmPassword
                     ? "border-red-500/60 shadow-[0_0_20px_rgba(239,68,68,0.15)]"
                     : confirmPassword && newPassword === confirmPassword
-                    ? "border-emerald-500/60 shadow-[0_0_20px_rgba(16,185,129,0.15)]"
-                    : focused === "confirmPassword"
-                    ? "border-amber-500/60 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
-                    : "border-white/5 hover:border-white/10"
+                      ? "border-emerald-500/60 shadow-[0_0_20px_rgba(16,185,129,0.15)]"
+                      : focused === "confirmPassword"
+                        ? "border-amber-500/60 shadow-[0_0_20px_rgba(245,158,11,0.15)]"
+                        : "border-white/5 hover:border-white/10"
                 }`}
                 autoComplete="new-password"
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
                 {confirmPassword && (
-                  <span className={newPassword === confirmPassword ? "text-emerald-400" : "text-red-400"}>
+                  <span
+                    className={
+                      newPassword === confirmPassword
+                        ? "text-emerald-400"
+                        : "text-red-400"
+                    }
+                  >
                     {newPassword === confirmPassword ? (
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <polyline points="20 6 9 17 4 12" />
                       </svg>
                     ) : (
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <line x1="18" y1="6" x2="6" y2="18" />
                         <line x1="6" y1="6" x2="18" y2="18" />
                       </svg>
@@ -604,12 +762,28 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                   className="text-slate-500 hover:text-slate-300"
                 >
                   {showConfirmPassword ? (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
                       <line x1="1" y1="1" x2="23" y2="23" />
                     </svg>
                   ) : (
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
@@ -621,14 +795,27 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
             {/* 安全策略提示 */}
             <div className="rounded-lg border border-amber-500/15 bg-amber-500/5 p-3 text-[11px] leading-relaxed text-amber-200/70">
               <div className="flex items-start gap-2">
-                <svg className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-400/70"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                   <line x1="12" y1="9" x2="12" y2="13" />
                   <line x1="12" y1="17" x2="12.01" y2="17" />
                 </svg>
                 <div>
-                  <div className="font-medium text-amber-200/90 mb-0.5">企业级密码安全策略</div>
-                  <div>新密码不可与最近 3 次使用过的密码相同，且每 90 天需更新一次。</div>
+                  <div className="font-medium text-amber-200/90 mb-0.5">
+                    企业级密码安全策略
+                  </div>
+                  <div>
+                    新密码不可与最近 3 次使用过的密码相同，且每 90
+                    天需更新一次。
+                  </div>
                 </div>
               </div>
             </div>
@@ -644,8 +831,17 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
               <span className="relative flex items-center justify-center gap-2">
                 {loading ? (
                   <>
-                    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                      <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeOpacity={0.2} />
+                    <svg
+                      className="h-4 w-4 animate-spin"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        strokeOpacity={0.2}
+                      />
                       <path d="M12 3a9 9 0 019 9" />
                     </svg>
                     更新凭据中...
@@ -667,12 +863,22 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
                 style={{ animationDuration: "2s" }}
               />
               <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-emerald-500/40 bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
-                <svg className="h-8 w-8 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-8 w-8 text-emerald-300"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
               </div>
             </div>
-            <h3 className="text-base font-semibold text-white mb-2">访问凭据已更新</h3>
+            <h3 className="text-base font-semibold text-white mb-2">
+              访问凭据已更新
+            </h3>
             <p className="text-xs text-slate-400 mb-6 leading-relaxed max-w-xs">
               您的安全密码已成功重置。出于账户安全考虑，所有已登录的会话将被强制下线，请使用新密码重新登录平台。
             </p>
@@ -684,7 +890,15 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
               <div className="absolute inset-0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
               <span className="relative flex items-center justify-center gap-2">
                 立即登录平台
-                <svg className="h-4 w-4 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
                 </svg>
@@ -701,7 +915,15 @@ export default function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFo
               onClick={onSwitchToLogin}
               className="w-full text-center text-xs text-slate-500 hover:text-cyan-300 transition-colors flex items-center justify-center gap-1.5"
             >
-              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <line x1="19" y1="12" x2="5" y2="12" />
                 <polyline points="12 19 5 12 12 5" />
               </svg>
