@@ -1,4 +1,6 @@
-# DataGov Agent Guide
+# AGENTS.md
+
+This file provides guidance to Qoder (qoder.com) when working with code in this repository.
 
 ## Project Context
 
@@ -37,17 +39,35 @@ sudo journalctl -fu datagov-frontend
 sudo journalctl -fu datagov-api
 ```
 
-For build validation, run from the repository root:
+### Local development (run directly, not via systemd)
 
 ```bash
-npx vite build --emptyOutDir=false
+npm run dev                              # Vite dev server (default http://127.0.0.1:5174/)
+go run ./backend/cmd/datagov-api         # Backend API (needs DATAGOV_DATABASE_URL)
 ```
 
-The local development URL is usually:
+### Build & test
 
-```text
-http://127.0.0.1:5174/
+```bash
+npm run build                            # vite build (frontend quality gate)
+npm run test                             # vitest run — all frontend unit tests
+npx vitest run src/test/api.test.ts      # run a single frontend test file
+cd backend && go test ./...              # all Go tests (integration tests self-skip without DATAGOV_DATABASE_URL)
+cd backend && go test ./internal/modules/quality/...   # single Go package
 ```
+
+### E2E (Playwright + shell smoke; require running FE/BE)
+
+```bash
+npm run e2e:core          # single smoke path (node)
+npm run e2e:fe-no-be      # FE renders from real backend, no mock (--workers=1)
+npm run e2e:module-verify # per-module route verification
+npm run e2e:all           # full playwright config
+bash scripts/smoke-fe-no-be.sh          # ~48 read routes; override target: API_BASE=http://127.0.0.1:8091/api/v1
+bash scripts/smoke-collect-stub.sh      # offline collect chain via backend/cmd/collectstub (no real Drift)
+```
+
+The production backend runs on `:8091`; the frontend dev server on `:5174`.
 
 ## Editing Rules
 
@@ -126,10 +146,10 @@ Important behavior:
 
 After frontend changes:
 
-1. Run `npx.cmd vite build --emptyOutDir=false`.
-2. When the change affects UI behavior, verify in browser at `http://127.0.0.1:5174/`.
-3. Check for console errors when practical.
-4. Check for horizontal overflow on changed pages when layout is touched.
+1. Run `npm run build` (on Windows use `npx.cmd vite build --emptyOutDir=false` — see Known Gotchas).
+2. Run `npm run test` when logic/services/components change.
+3. When the change affects UI behavior, verify in browser at `http://127.0.0.1:5174/`.
+4. Check for console errors and horizontal overflow on changed pages when layout is touched.
 
 ## Progress Tracking
 
@@ -303,6 +323,10 @@ backend/
 │   │   ├── development/
 │   │   ├── iam/
 │   │   ├── metadata/
+│   │   ├── quality/
+│   │   ├── security/
+│   │   ├── service/
+│   │   ├── standard/
 │   │   ├── system/
 │   │   └── tagdict/
 │   └── platform/              # Shared infrastructure
@@ -350,13 +374,33 @@ backend/
 - Do not create CSS modules or separate stylesheets — keep styles in Tailwind classes
 - Do not introduce a CSS preprocessor (SASS/LESS)
 
+## Runtime Dependencies & Graceful Degradation
+
+The backend's **only hard startup dependency is PostgreSQL** (`DATAGOV_DATABASE_URL`). All other integrations degrade gracefully, which is why ~80% of the platform is developable/testable with Postgres alone:
+
+- **Vault** (`DATAGOV_VAULT_ENABLED`, default off): when disabled or unreachable, Bootstrap falls back to plaintext credentials instead of blocking startup. Existing data sources whose credentials are stored as vault `secret_ref` will error on credential reads when Vault is off — use plaintext-credential data sources for DB-only work.
+- **Redis** (`redisx`): lazily connected; AI rate limiting silently skips when Redis is absent.
+- **Drift** (federation HTTP client): a nil/unavailable Drift client returns friendly Chinese errors, not 500s. Data-source CRUD, metadata/collect config, ~50 development endpoints are pure Postgres. Only `test`/`sync`/`preview`, `drift-instances/provision` + binding registration, and `scripts/{id}/run` / `collect-tasks/{id}/run` truly need Drift.
+- **MiniMax key**: AI conversation/preference endpoints work without it; only send-message endpoints return `503 "AI 模型服务未配置"` (`ErrProviderNotConfigured`).
+
+Key local-only switches (never enable in production): `DATAGOV_DRIFT_PROXY_MODE=true` lets PostgreSQL data sources connect directly to `information_schema` for full test/sync validation without Drift; `DATAGOV_DRIFT_ONLY_CONNECTION_TEST=false` enables a direct connection-test fallback. `DATAGOV_SAMPLE_DATABASE_URL` controls whether the `ds-sample-postgresql` sample data source is seeded — its absence is normal for a clean DB.
+
+**DB-only instance recipe** (config auto-loads `.env.local` from CWD and `backend/.env.local`, so run from a neutral dir with `env -i` to isolate):
+
+```bash
+cd /tmp && env -i PATH=/usr/local/go/bin:/usr/bin:/bin HOME=/root \
+  DATAGOV_DATABASE_URL='postgres://user:pass@127.0.0.1:5432/datagov_verify?sslmode=disable' \
+  DATAGOV_API_PORT=8095 DATAGOV_MIGRATIONS_DIR=/root/qoder/DataGov/backend/migrations \
+  /opt/datagov/bin/datagov-api
+```
+
 ## Testing
 
-- **No unit tests** configured for frontend (`src/`). Do not create Jest or Vitest test files unless explicitly asked.
-- **E2E**: `tests/e2e/core-path.mjs` — a single Playwright smoke test. Run with `npm run e2e:core`.
-- **Build validation**: Use `npx.cmd vite build --emptyOutDir=false` as the primary quality gate.
-- **Backend**: `backend/internal/modules/metadata/supported_types_test.go` — only existing Go test file. Follow its pattern if adding new Go tests.
-- After any edit, run `lsp_diagnostics` on changed files and ensure no new errors.
+- **Frontend unit** (Vitest + jsdom): tests live in `src/test/` (component tests under `src/test/components/`, API tests in `src/test/api.test.ts`). Run `npm run test`; single file via `npx vitest run <path>`.
+- **Backend** (Go): unit tests use **pgxmock** against an interface-typed `Service.db` (see the `poolIface`/`Pool` pattern); the `drift` package uses `httptest`. Integration tests **self-skip** when `DATAGOV_DATABASE_URL` is unset — set it explicitly in CI to avoid a false all-green.
+- **E2E** (Playwright, `tests/e2e/*.spec.mjs`): `fe-no-be` asserts pages render from the real backend; `module-verify`, `func-verification-happy/error`, `drift`, `edge-cases`, `collect-flow` cover flows. Node smoke: `core-path.mjs`.
+- **Shell smoke**: `scripts/smoke-fe-no-be.sh` (read-route curl matrix, `API_BASE` overridable), `scripts/smoke-collect-stub.sh` (offline collect chain via `backend/cmd/collectstub`).
+- After any edit, ensure no new compiler/LSP diagnostics on changed files.
 
 ## Git Commit Conventions
 

@@ -1,6 +1,6 @@
 # DataGov Project Status
 
-Last updated: 2026-06-29
+Last updated: 2026-07-31
 
 ## Purpose
 
@@ -230,9 +230,13 @@ PR → frontend-lint (tsc --noEmit)
 000016-000019: Quality + Security + Standard + 规则列
 000020:        Service stub
 000021:        email + password_reset
+000022:        Metadata expansion（models/collect）+ filter_options
+000023:        Development（dev_models/sync/flink）+ Dashboard seed
+000024:        quality_metrics 扩列 + service_apis/share_assets + ops_services/alerts
+000025:        采集真实化：collect_tasks 增 data_source_id/schedule_type/schedule_value/next_run_at，collect_records 增 task_id/drift_job_id/error，collect_rules 增 task_id + CHECK
 ```
 
-注：`000021_add_email_to_iam_users.sql` 与 `000021_password_reset.sql` 为同一编号双文件，需解决冲突。
+注：`000021_add_email_to_iam_users.sql` 与 `000021_password_reset.sql` 为同一编号双文件，均幂等且已应用，保持现状；新迁移自 000022 顺延。
 
 ### 5 条缺失路由补齐
 
@@ -278,18 +282,15 @@ Phase 6.2 目标：英文错误消息中文化。
 | 混合 | **2**  | 中文+英文混杂                     |
 | 动态 | ~32    | 变量拼接，运行时确认              |
 
-### 2. FE_NO_BE — Mock-Only API Calls
+### 2. FE_NO_BE — Mock-Only API Calls ✅ 已清零（2026-07-28）
 
-**48 个**前端 API 调用无真实后端，依赖 MSW Mock。涉及模块：
+原记录 48 个前端 API 调用无真实后端。经代码逐条核实，实际为 **46 条接口 + 2 条 PATH 不匹配**，且原模块分组统计有误（quality/security/drift/AI 实际无 FE_NO_BE 项）。实际分布：
 
-- Metadata (8) — 连接测试、采集配置等
-- Development (6) — 脚本运行结果、调度日历等
-- Quality (7) — 质量规则绑定、告警配置等
-- Security (5) — 脱敏策略、敏感数据分级等
-- Service (4) — API 调用记录、共享申请等
-- System (6) — 通知发送、运行时开关等
-- AI (5) — 会话管理、用户反馈等
-- Drift (7) — 负载均衡、执行同步等
+- Metadata (9) + Filter Options (8) — 批次 1 已补齐（migration 000022）
+- Development (14) + Dashboard (4) + PATH 修复 (2：orchestrations dag-nodes / dag-run-history 无 id 回退变体) — 批次 2 已补齐（migration 000023）
+- 指标域 (5，前端由 `/service/metric*` 改调 `/quality/metric*`) + Service (3) + Ops (3) — 批次 3 已补齐（migration 000024）
+
+全部路由已由 Go 后端真实实现（handler 位于 `platform/server/` 领域文件，路由注册在 `server.go routes()`），配套 pgxmock 单测 + curl 冒烟 + Playwright E2E（`tests/e2e/fe-no-be.spec.mjs`，13 用例）。vite proxy 已补 `/api/v1/dashboard`、`/api/v1/service`、`/api/v1/ops`、`/api/v1/filter-options` 四个前缀。
 
 ### 3. BE_NO_FE — Forward-Looking Routes
 
@@ -313,7 +314,7 @@ Phase 6.2 目标：英文错误消息中文化。
 
 ```
 $ npx tsc --noEmit 2>&1 | grep "error TS" | wc -l
-~343 errors
+346 errors（基线）
 ```
 
 全部为历史积累问题（`import.meta.env` 类型声明、未使用变量等），与当前阶段工作无关。CI 中 `frontend-lint` job 已配置，但暂不 blocking。
@@ -340,6 +341,49 @@ $ npx tsc --noEmit 2>&1 | grep "error TS" | wc -l
 ---
 
 ## Recent Milestones
+
+### 2026-07-31
+
+- **联调问题 1+3 修复落地（401 自动重握手 + credential_purpose 对齐）**：
+  - Migration 000026：`drift_instances` 新增 `handshake_secret` 列，自动纳管（ProvisionDriftInstance）时持久化握手密钥；空串=手动 token 模式不自动刷新
+  - `drift.Client` 新增 `TokenRefresher` 钩子：`authorizedRequest` 收到 401（非 broker 模式）时回调服务层 `RefreshDriftInstanceToken` 重握手拿新 token 并重试一次；全局 `driftRefreshMu` 互斥 + 拿锁后复读 DB 去重（Drift 重握手会吊销同名旧 key，并发重握手会互相作废）；`retry_test.go` 4 单测覆盖成功/失败/同 token 防死循环/无 refresher
+  - credential_purpose 对齐：`registerWithDrift` 注册连接由 `migration` 改为 `development_read`（collect-jobs/query-jobs 要求，否则 409）；契约文档 `drift/docs/drift-metadata-collect-contract.md` 增补行为约定 6/7 条 + 错误码表更新
+  - **顺带修复 RegisterBinding 存量 bug**：Vault 模式下补绑未下发 username，Drift 回落驱动默认用户（root）导致连库失败；现任何模式都从凭据读 username 下发，Vault 模式仅省略密码（secret_ref 重拼）
+  - **真实验证通过**：故意作废 token → 采集自动恢复 success 3 表/13 字段；日志链完整（handshake ok → auto re-handshake ok → retrying once，含并发去重分支）；解绑/补绑后 Drift 新连接自动带 `development_read` + vault secret_ref + 正确 username；两实例均 online（第二实例 localhost→::1 需 Drift allowed_cidrs 加 `::1/128`）
+  - **遗留（Drift 侧待修，非 DataGov 问题）**：① 握手新建 SA 不带 project，访 governed 项目连接 403，每次重握手复现，当前靠 sqlite 手工补 `UPDATE service_accounts SET project='governed'`；② Drift 新策略 `allow_plaintext_connection_passwords:false` 会拒绝存量明文密码连接，需解绑/补绑重建为 secret_ref 模式
+- **脚本开发 run 链路修复（Idempotency-Key）**：Drift 新构建对 `POST /api/v1/query-jobs` 强制 `Idempotency-Key`（缺失拒 400 MISSING_IDEMPOTENCY_KEY）导致脚本运行 500；drift 客户端新增 `authorizedRequestWithHeaders`，`CreateQueryJob` 复用 external_ref（含唯一 runID）作幂等键（401 重试复用同键不重复入队）；实测脚本「订单统计报表」运行 succeeded（qj_d9a5d84d... 返回 1 行）
+- **独立功能验证（DB-only 基线，仅依赖 PostgreSQL）**：按《独立功能验证清单》执行三组验证，确认 12 模块中 9 个纯 PG 零外部依赖，外部触点收敛在 metadata/development/ai：
+  - **修复 seed FK 启动 bug**：`development.Bootstrap` 硬编码样例脚本绑 `ds-sample-postgresql`，该数据源仅在配 `DATAGOV_SAMPLE_DATABASE_URL` 时创建 → 干净库启动即踩 `scripts_data_source_id_fkey`；改为存在性探测，缺失时置 NULL（`scripts.go`）。干净库 `datagov_verify` + `env -i` 起 DB-only 实例（:8095，28 迁移全 applied，health ok）
+  - **Group A（~80% 功能面）**：`go test ./...` 8 包 ok + `vitest` 36/36 全绿；`smoke-fe-no-be.sh` 对 :8095 **48/48 通过**；纯 PG 只读端点抽查 **25/25**（iam/approvals/system/assets/quality/security/standard）；`supported-db-types` 无 Drift 返回 10 类 fallback 列表；`e2e:fe-no-be` playwright **13/13 通过**；TaskOps 6 条 vite mock 端点 dev 下均 code=0
+  - **Group B（离线闭环）**：`smoke-collect-stub.sh` collectstub 替 Drift 采集全链路 **PASS**（2 表 5 字段落库、drift_job 对账、并发 409）；`DATAGOV_DRIFT_PROXY_MODE=true`+`DATAGOV_DRIFT_ONLY_CONNECTION_TEST=false` 下 PG 数据源创建→test（直连成功 120 表）→sync（代理模式 120 表）全通
+  - **Group C（降级负向）**：无 Drift 下 test 返回友好「连接测试仅支持 Drift 代理路径」(status:failed)、sync 返回 status:skipped；AI 无 MiniMax key 发消息返回 **503「AI 模型服务未配置」**（ErrProviderNotConfigured 干净错误）；collect_scheduler 静默空转无 Error
+  - **发现待改进项**：脚本 `POST scripts/{id}/run` 在数据源无 Drift 绑定时返回 **500「脚本服务异常」**（底层 `no registered drift binding`，`recordFailedRun` 落库后仍抛 raw error 被包装 500），非友好错误——属计划③类「run 依赖 Drift」的错误呈现瑕疵，建议后续改为 200+failed 状态或友好文案
+
+### 2026-07-30
+
+- **采集链路真实 Drift 联调通过**：Drift 侧 collect-jobs 已实现（:8082，契约完全对齐）；DataGov 全链路对真实数据源 `verification-pg-01` 验证：创建任务 → run → 轮询 → 落库 **3 表 / 13 字段**（customers/orders/products），`drift_job_id=cj_f750d9...` 双侧对账，任务统计 `success|100|3|13`
+- **联调发现 4 个跨组件问题**（dev 环境已手工修数据打通，根因待修）：
+  1. **Token 生命周期**（✅ 2026-07-31 已修）：`drift_instances.token` 为静态存储，Drift 重新握手后旧 key 被吊销 → 存量 token 全部 401；DataGov 缺少 401 自动重握手（已有 ProvisionDriftInstance 能力但需手动触发）
+  2. **SA 无 project**：Drift 握手新建 SA 未赋 project，而连接属 `governed` 项目 → RBAC 403；Drift 侧 trusted_datagov 配置/握手逻辑应支持 project 声明
+  3. **credential_purpose 契约缺口**（✅ 2026-07-31 已修）：DataGov 注册连接固定 `migration`（datasource.go），而 collect-jobs 要求 `development_read` → 409；契约文档未约定此项，两侧需对齐
+  4. **Drift 存量库 schema 漂移**：迁移 033 应用后文件被修改（新增 total_rows_estimate/total_columns/page_index），存量库缺列 → 500；Drift 侧应新增迁移号而非修改已应用迁移
+
+### 2026-07-29
+
+- **元数据采集真实化（作业下沉 Drift）**：采集执行全过程由 Drift 承接，DataGov 仅提交作业 → 轮询进度回写 → 分页拉结果 → `SyncFromCatalog` 落库；契约 spec 已移交 Drift 仓库 `drift/docs/drift-metadata-collect-contract.md`（collect-jobs 异步作业 API，Drift 侧尚未实现，交付后切真实 :8082 复测）
+- **新增代码**：`drift/collect.go` 客户端（哨兵错误/1s 轮询/翻页）、`metadata/collect_service.go` 薄编排（原子认领并发保护 + 错误中文化）、`collect_scheduler.go`（30s Ticker，interval/daily）、路由 run/PUT task/规则 CRUD+toggle/records 过滤、Migration 000025
+- **前端 5 处假动作接真**（MetadataCollect.tsx）：手动运行轮询真实状态/进度、向导接真实数据源、创建入库、日志面板轮询采集记录、规则 tab 全 CRUD
+- **测试**：drift `collect_test.go` 8 用例（httptest 模拟契约：202/429/400/FAILED 透传/轮询/分页）+ metadata 纯函数 4 组（next_run/错误映射/耗时/表名解析）；冒烟 `scripts/smoke-collect-stub.sh`（stub Drift `backend/cmd/collectstub` 全链路，PASS）；E2E `npm run e2e:collect`（向导→运行→成功→记录→规则增/停用/删，12 步 PASS）
+- **门禁**：go test/vet/build ✅ vite build ✅ tsc 342 = 基线无新增 ✅ vitest 36/36 ✅；浏览器核查截图 console 无 error
+
+### 2026-07-28
+
+- **FE_NO_BE 全量清零**：46 条仅前端调用接口 + 2 条 PATH 不匹配全部补齐真实 Go 后端，分 3 批交付（Metadata/FilterOptions → Development/Dashboard → Quality 指标/Service/Ops）
+- **Migration 000022-000024**：metadata_expansion、development_dashboard、service_ops（含幂等 seed）
+- **指标管理归入质量域**：`api.ts` 5 个指标函数由 `/service/metric*` 改调 `/quality/metric*`，vitest URL 断言防回归
+- **E2E 新增** `tests/e2e/fe-no-be.spec.mjs`（13 用例，覆盖三批次页面渲染 + 状态流转 + 幂等），连续两轮 13/13 通过
+- **顺带修复**：DataSync/RealtimeCompute 页 `debouncedsearch` 变量名大小写错误导致任务列表永不加载（E2E 发现的存量 bug）
+- **门禁**：go test/vet/build、vitest、vite build 全过；tsc 346 = 基线无新增
 
 ### 2026-06-29
 
