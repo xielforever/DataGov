@@ -168,6 +168,13 @@ func firstString(values map[string]any, keys ...string) string {
 }
 
 func (c *Client) authorizedRequest(ctx context.Context, inst Instance, method, url string, body []byte) ([]byte, int, error) {
+	return c.authorizedRequestWithHeaders(ctx, inst, method, url, body, nil)
+}
+
+// authorizedRequestWithHeaders 支持额外请求头（如 Idempotency-Key）：Drift 命令类 POST
+// 端点（query-jobs 等）强制幂等键，缺失拒 400 MISSING_IDEMPOTENCY_KEY。
+// 401 重试时复用同一组 header（同一幂等键 = 同一逻辑请求，不会重复入队）。
+func (c *Client) authorizedRequestWithHeaders(ctx context.Context, inst Instance, method, url string, body []byte, headers map[string]string) ([]byte, int, error) {
 	authToken := inst.Token
 	if c.broker != nil {
 		token, expiresAt, err := c.broker.Sign(ctx, "drift", "drift:execute")
@@ -180,6 +187,28 @@ func (c *Client) authorizedRequest(ctx context.Context, inst Instance, method, u
 	if authToken == "" {
 		return nil, 0, fmt.Errorf("drift instance %s token not configured", inst.ID)
 	}
+	respBody, status, err := c.doAuthorized(ctx, method, url, body, authToken, headers)
+	if err != nil {
+		return nil, 0, err
+	}
+	// 401 自动重握手（仅静态 token 模式）：Drift 重握手会吊销旧 key，静态 token 可能
+	// 静默失效（PROJECT_STATUS.md 2026-07-30 问题 1）。通过 refresher 用实例持久化的
+	// handshake_secret 重握手拿新 token，重试一次；刷新失败则保留原 401 响应。
+	if status == http.StatusUnauthorized && c.broker == nil && c.refresher != nil {
+		newToken, refreshErr := c.refresher(ctx, inst)
+		if refreshErr != nil || newToken == "" || newToken == authToken {
+			c.logger.Warn("drift token refresh after 401 failed",
+				"instance_id", inst.ID, "error", refreshErr)
+			return respBody, status, nil
+		}
+		c.logger.Info("drift token refreshed after 401, retrying once", "instance_id", inst.ID)
+		return c.doAuthorized(ctx, method, url, body, newToken, headers)
+	}
+	return respBody, status, nil
+}
+
+// doAuthorized 发一次带 Bearer 的请求（无重试逻辑），供 authorizedRequest 首发/重试复用。
+func (c *Client) doAuthorized(ctx context.Context, method, url string, body []byte, authToken string, headers map[string]string) ([]byte, int, error) {
 	var reader io.Reader
 	if len(body) > 0 {
 		reader = strings.NewReader(string(body))
@@ -191,6 +220,9 @@ func (c *Client) authorizedRequest(ctx context.Context, inst Instance, method, u
 	httpReq.Header.Set("Authorization", "Bearer "+authToken)
 	if len(body) > 0 {
 		httpReq.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		httpReq.Header.Set(k, v)
 	}
 
 	httpResp, err := c.httpClient.Do(httpReq)

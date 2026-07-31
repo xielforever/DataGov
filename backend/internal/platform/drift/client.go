@@ -51,14 +51,21 @@ var (
 	ErrHandshakeRateLimited = errors.New("drift handshake rate limited")
 )
 
-	// Client 是 Drift 数据面的 HTTP 客户端（纯 HTTP 层，联邦多实例）。
-	// 不持有实例列表与凭据；每个方法调用时由服务层传入具体 Instance（endpoint+token）。
-	// broker 非 nil 时，所有对外请求优先使用 Token Broker 签发的 JWT 而非 inst.Token。
-	type Client struct {
-		httpClient *http.Client
-		logger     *slog.Logger
-		broker     *tokenbroker.Broker
-	}
+// TokenRefresher 在静态 token 被 Drift 判 401 时被调用，返回新 token（典型实现：
+// 用实例持久化的 handshake_secret 重握手 → 刷新 drift_instances.token → 返回新 token）。
+// 返回空串或 error 表示无法刷新，调用方保留原 401 响应。
+type TokenRefresher func(ctx context.Context, inst Instance) (string, error)
+
+// Client 是 Drift 数据面的 HTTP 客户端（纯 HTTP 层，联邦多实例）。
+// 不持有实例列表与凭据；每个方法调用时由服务层传入具体 Instance（endpoint+token）。
+// broker 非 nil 时，所有对外请求优先使用 Token Broker 签发的 JWT 而非 inst.Token。
+// refresher 非 nil 且未用 broker 时，401 自动重握手刷新 token 并重试一次。
+type Client struct {
+	httpClient *http.Client
+	logger     *slog.Logger
+	broker     *tokenbroker.Broker
+	refresher  TokenRefresher
+}
 
 // NewClient 构造无状态 HTTP 客户端。实例身份（endpoint+token）在每次方法调用时通过 Instance 传入。
 func NewClient(logger *slog.Logger) *Client {
@@ -81,6 +88,12 @@ func NewClientWithBroker(logger *slog.Logger, broker *tokenbroker.Broker) *Clien
 	c := NewClient(logger)
 	c.broker = broker
 	return c
+}
+
+// SetTokenRefresher 注入 401 自动重握手钩子。在 main.go 装配阶段调用（metadata service
+// 构造后）：Client 不连 DB，刷新逻辑（读 secret/写回 token）由服务层闭包提供。
+func (c *Client) SetTokenRefresher(refresher TokenRefresher) {
+	c.refresher = refresher
 }
 
 // normalizeAddress 去尾斜杠，空串原样返回（bootstrap 灌默认实例时用）。

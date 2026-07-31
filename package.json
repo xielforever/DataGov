@@ -14,6 +14,8 @@
     "e2e:func-error": "playwright test tests/e2e/func-error.spec.mjs",
     "e2e:drift": "playwright test tests/e2e/drift.spec.mjs",
     "e2e:edge": "playwright test tests/e2e/edge-cases.spec.mjs",
+    "e2e:collect": "bash scripts/e2e-collect.sh",
+    "e2e:fe-no-be": "playwright test tests/e2e/fe-no-be.spec.mjs --workers=1",
     "e2e:all": "playwright test --config=tests/e2e/playwright.config.mjs",
     "preview": "vite preview"
   },

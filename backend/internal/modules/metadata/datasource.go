@@ -41,6 +41,14 @@ type Service struct {
 	driftOnlyTest  bool   // true 时连接测试仅走 Drift，禁用 PostgreSQL 直连兜底
 	driftProxyMode bool   // true 时 PostgreSQL 同步走直连 information_schema，不经过 Drift
 	credMasterKey  []byte // AES-256 key decoded from DATAGOV_CREDENTIAL_MASTER_KEY; nil when not configured
+
+	// driftRefreshMu 串行化 401 自动重握手：Drift 重握手会吊销旧 key，并发重握手
+	// 会互相吊销对方刚拿到的 token，必须全局互斥 + 拿锁后复读 DB 去重。
+	driftRefreshMu sync.Mutex
+	// 联邦身份（DATAGOV_ID / 回址），由 main.go 通过 ConfigureDriftRehandshake 注入，
+	// 供 401 自动重握手使用（drift_token_refresh.go）。
+	driftDatagovID       string
+	driftDatagovEndpoint string
 }
 
 type DataSource struct {
@@ -153,6 +161,9 @@ type CreateDriftInstanceRequest struct {
 	Token       string            `json:"token"`
 	Tags        map[string]string `json:"tags"`
 	Description string            `json:"description"`
+	// HandshakeSecret 可选：非空时持久化到 drift_instances.handshake_secret，
+	// 启用 401 自动重握手刷新 token（提供方：ProvisionDriftInstance 自动纳管链路）。
+	HandshakeSecret string `json:"handshake_secret"`
 }
 
 // UpdateDriftInstanceRequest 是编辑 Drift 实例的请求体（ID 从路径取，不含 ID 字段）。
@@ -426,7 +437,10 @@ func (service *Service) registerWithDrift(ctx context.Context, id string, reques
 			driftReq := drift.CreateConnectionRequest{
 				Name: connName, DBType: dbType,
 				Host: request.Host, Port: request.Port, Username: request.Username,
-				DatabaseName: request.Database, Project: "governed", CredentialPurpose: "migration",
+				// credential_purpose 约定（drift 仓库 docs/drift-metadata-collect-contract.md）：
+				// 采集/开发类读操作（collect-jobs/query-jobs）要求 development_read，
+				// 否则 Drift 拒 409 FAILED_PRECONDITION（联调问题 3）。
+				DatabaseName: request.Database, Project: "governed", CredentialPurpose: "development_read",
 			}
 			if secretRef != "" {
 				driftReq.SecretRef = secretRef
@@ -754,9 +768,9 @@ func (service *Service) CreateDriftInstance(ctx context.Context, req CreateDrift
 	// ID 自动生成（drift_<rand>）：用户不接触 ID，避免手填冲突/拼错。冲突极小概率，仍保留 pkey 兜底。
 	instanceID := idutil.New("drift")
 	if _, err := service.db.Exec(ctx, `
-		INSERT INTO drift_instances (id, name, endpoint, token, tags, description, updated_at)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6, now())
-	`, instanceID, req.Name, endpoint, req.Token, string(tagsJSON), req.Description); err != nil {
+		INSERT INTO drift_instances (id, name, endpoint, token, tags, description, handshake_secret, updated_at)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, now())
+	`, instanceID, req.Name, endpoint, req.Token, string(tagsJSON), req.Description, req.HandshakeSecret); err != nil {
 		// endpoint 部分唯一索引冲突或主键冲突。
 		if strings.Contains(err.Error(), "drift_instances_endpoint_uk") {
 			return DriftInstanceInfo{}, errors.New("endpoint 已被其他实例占用")
@@ -815,12 +829,14 @@ func (service *Service) ProvisionDriftInstance(ctx context.Context, req Provisio
 
 	// 复用现有 CreateDriftInstance 落库（ID 自动生成、name≠endpoint 校验、唯一索引冲突处理都复用）。
 	// token 由握手返回，直接写入；不在此打日志（token 敏感）。
+	// handshake_secret 一并持久化：后续 token 被 Drift 吊销（重握手/重启）时 401 自动重握手恢复。
 	instance, err := service.CreateDriftInstance(ctx, CreateDriftInstanceRequest{
-		Name:        req.Name,
-		Endpoint:    req.Endpoint,
-		Token:       result.Token,
-		Tags:        req.Tags,
-		Description: req.Description,
+		Name:            req.Name,
+		Endpoint:        req.Endpoint,
+		Token:           result.Token,
+		Tags:            req.Tags,
+		Description:     req.Description,
+		HandshakeSecret: req.HandshakeSecret,
 	})
 	if err != nil {
 		service.logger.Warn("provision drift instance: persist failed after successful handshake",
@@ -1013,17 +1029,15 @@ func (service *Service) RegisterBinding(ctx context.Context, datasourceID, insta
 		Type: item.Type, Host: item.Host, Port: item.Port,
 		Database: item.Database, DriftInstanceIDs: []string{instanceID},
 	}
-	// Vault 模式下 secret_ref 由 registerWithDrift 按 id 重新拼装（全局命名空间不变），
-	// 遗留模式需明文 password——补绑场景从已存凭据读取。
+	// 用户名不是机密，任何模式都必须下发（缺失时 Drift 会回落驱动默认用户如 root 导致连库失败）；
+	// Vault 模式仅省略密码（secret_ref 由 registerWithDrift 按 id 重新拼装），遗留模式需明文 password。
+	cred, credErr := service.getCredential(ctx, datasourceID)
+	if credErr != nil {
+		return DriftRegistration{Registered: false, Message: "读取凭据失败：" + credErr.Error()}, nil
+	}
+	req.Username = cred.Username
 	if service.vaultClient == nil {
-		cred, credErr := service.getCredential(ctx, datasourceID)
-		if credErr != nil {
-			return DriftRegistration{Registered: false, Message: "读取凭据失败：" + credErr.Error()}, nil
-		}
-		req.Username = cred.Username
 		req.Password = cred.Password
-	} else {
-		req.Username = ""
 	}
 	return service.registerWithDrift(ctx, datasourceID, req), nil
 }

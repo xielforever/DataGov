@@ -148,6 +148,17 @@ func run(args []string) error {
 	if err := metadataService.Bootstrap(ctx); err != nil {
 		return err
 	}
+	// 401 自动重握手装配：Drift 重握手/重启会吊销旧 token，静态 token 静默失效。
+	// 客户端收到 401 时回调 metadata 服务用持久化的 handshake_secret 重握手刷新 token
+	// 并重试一次（drift_token_refresh.go）。回址推导与 server.datagovPublicEndpoint 一致。
+	datagovEndpoint := strings.TrimRight(strings.TrimSpace(cfg.Drift.PublicEndpoint), "/")
+	if datagovEndpoint == "" {
+		datagovEndpoint = "http://" + cfg.HTTP.Addr()
+	}
+	metadataService.ConfigureDriftRehandshake(cfg.Drift.DatagovID, datagovEndpoint)
+	driftClient.SetTokenRefresher(metadataService.RefreshDriftInstanceToken)
+	// 采集调度器：30s 周期扫描到期的非手动任务，signal ctx 取消时自动退出。
+	metadataService.StartCollectScheduler(ctx, 30*time.Second)
 	// 联邦 bootstrap：drift_instances 表空时，用 DriftConfig env 灌入一条默认实例（向后兼容单实例部署）。
 	// tags.env 从 DATAGOV_ENV 推导，供数据源按环境路由（plan §2.2 / §5.1）。
 	// 仅当配置了 token 才灌默认实例（无 token 时不写入空 token 的垃圾行，改由 provision 自动纳管）。

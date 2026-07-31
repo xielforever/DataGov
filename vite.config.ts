@@ -53,6 +53,22 @@ export default defineConfig(({ mode }) => {
           target: backendTarget,
           changeOrigin: true,
         },
+        "/api/v1/filter-options": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        "/api/v1/dashboard": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        "/api/v1/service": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        "/api/v1/ops": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
         "/api/v1/assets": {
           target: backendTarget,
           changeOrigin: true,

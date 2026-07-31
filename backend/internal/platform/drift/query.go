@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"datagov/backend/internal/platform/idutil"
 )
 
 var (
@@ -42,6 +44,8 @@ type QueryJobResults struct {
 }
 
 // CreateQueryJob 提交只读 SQL 执行任务。
+// Drift 对 POST /api/v1/query-jobs 强制 Idempotency-Key（缺失拒 400 MISSING_IDEMPOTENCY_KEY）：
+// 优先复用 external_ref（已含唯一 runID），缺省时随机生成。
 func (c *Client) CreateQueryJob(ctx context.Context, inst Instance, req CreateQueryJobRequest) (QueryJob, error) {
 	var job QueryJob
 	path := inst.Endpoint + "/api/v1/query-jobs"
@@ -49,7 +53,12 @@ func (c *Client) CreateQueryJob(ctx context.Context, inst Instance, req CreateQu
 	if err != nil {
 		return job, err
 	}
-	body, status, err := c.authorizedRequest(ctx, inst, http.MethodPost, path, payload)
+	idempotencyKey := req.ExternalRef
+	if idempotencyKey == "" {
+		idempotencyKey = idutil.New("idem")
+	}
+	body, status, err := c.authorizedRequestWithHeaders(ctx, inst, http.MethodPost, path, payload,
+		map[string]string{"Idempotency-Key": idempotencyKey})
 	if err != nil {
 		return job, err
 	}

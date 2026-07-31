@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { fetchCollectTasks, fetchCollectRecords, fetchCollectRules } from '../../services/api';
+import {
+  fetchCollectTasks, fetchCollectRecords, fetchCollectRules,
+  createCollectTask, runCollectTask, fetchMetadataDataSources,
+  createCollectRule, updateCollectRule, deleteCollectRule, toggleCollectRule,
+} from '../../services/api';
 import ErrorFallback from '../../components/common/ErrorFallback';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import Breadcrumb from '../../components/common/Breadcrumb';
@@ -10,11 +14,14 @@ interface CollectTask {
   id: string;
   name: string;
   dataSource: string;
-  dsType: 'MySQL' | 'Hive' | 'Kafka' | 'ClickHouse' | 'PostgreSQL' | 'MongoDB' | 'Elasticsearch' | 'Doris';
+  dataSourceId?: string;
+  dsType: string;
   scope: string;           // 采集范围：全库 / 指定表 / 指定库 */
   scopeDetail: string;
   collectType: 'full' | 'incremental';
   schedule: string;        // cron 描述
+  scheduleType?: string;
+  scheduleValue?: string;
   status: 'running' | 'success' | 'failed' | 'waiting' | 'paused';
   lastRun: string;
   nextRun: string;
@@ -53,6 +60,13 @@ interface CollectRule {
   scope: 'table' | 'field' | 'database';
   enabled: boolean;
   description: string;
+  taskId?: string;
+}
+
+interface DataSourceOption {
+  id: string;
+  name: string;
+  type: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -67,6 +81,12 @@ const DS_ICON: Record<string, { icon: string; color: string }> = {
   Doris: { icon: '🌟', color: 'text-cyan-400' },
 };
 
+const DS_TYPE_LABEL: Record<string, string> = {
+  mysql: 'MySQL', postgresql: 'PostgreSQL', hive: 'Hive', kafka: 'Kafka',
+  clickhouse: 'ClickHouse', mongodb: 'MongoDB', elasticsearch: 'Elasticsearch', doris: 'Doris',
+};
+const dsTypeLabel = (t: string) => DS_TYPE_LABEL[(t || '').toLowerCase()] ?? t;
+
 const STATUS_CFG = {
   running:     { label: '运行中', dot: 'bg-cyan-400 animate-pulse',    badge: 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/30' },
   success:     { label: '已完成', dot: 'bg-emerald-400',                badge: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' },
@@ -77,53 +97,36 @@ const STATUS_CFG = {
 
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
-// 实时日志滚动组件。初始日志由真实采集记录（fetchCollectRecords）映射而来，
-// 后续滚动为模拟增量（生产环境将接入采集引擎的实时日志推送 / SSE）。
+// 实时日志面板：轮询该任务的真实采集记录（含错误信息），每 3s 刷新一次。
 function LiveLogPanel({ taskId }: { taskId: string }) {
   const logsRef = useRef<HTMLDivElement>(null);
   const [logs, setLogs] = useState<{ time: string; level: 'info' | 'warn' | 'error' | 'success'; msg: string }[]>([]);
 
-  // 用真实采集记录初始化日志面板，替代原硬编码日志。
-  useEffect(() => {
-    let mounted = true;
-    fetchCollectRecords()
-      .then((records) => {
-        if (!mounted) return;
-        const init = (records as CollectRecord[]).slice(0, 8).map((r) => ({
-          time: (r.startTime || '').slice(11, 19) || '--:--:--',
-          level: r.status === 'failed' ? 'error' as const
-            : r.status === 'running' ? 'info' as const
-            : 'success' as const,
-          msg: `[${r.taskName}] ${r.dataSource} · 采集 ${r.tableCount} 表 / ${r.fieldCount} 字段${r.errorMsg ? ` · ${r.errorMsg}` : ''}`,
-        }));
-        if (init.length > 0) setLogs(init);
-      })
-      .catch(() => { /* 静默：加载失败不影响页面其他部分 */ });
-    return () => { mounted = false; };
-  }, []);
-
   useEffect(() => {
     if (!taskId) return;
-    const msgs = [
-      { level: 'success' as const, msg: `[采集完成] dws_trade_1d (22 字段)` },
-      { level: 'success' as const, msg: `[采集完成] ads_sales_report (16 字段)` },
-      { level: 'warn'    as const, msg: `[警告] ads_risk_score 发现新字段 risk_v3_score，已自动注册` },
-      { level: 'success' as const, msg: `[采集完成] ads_risk_score (31 字段)` },
-      { level: 'info'    as const, msg: `[进度] 已完成 32/42 张表 (76.2%)` },
-      { level: 'success' as const, msg: `[采集完成] dim_product_category (12 字段)` },
-      { level: 'success' as const, msg: `[采集完成] ods_payment (19 字段)` },
-      { level: 'info'    as const, msg: `[进度] 已完成 42/42 张表 (100%)，开始生成元数据摘要` },
-      { level: 'success' as const, msg: `[任务完成] 本次共采集 42 张表，386 个字段，耗时 124 秒` },
-    ];
-    let i = 0;
-    const timer = setInterval(() => {
-      if (i >= msgs.length) { clearInterval(timer); return; }
-      const now = new Date();
-      const t = `${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}:${String(now.getMilliseconds()).slice(0,2)}`;
-      setLogs(prev => [...prev, { time: t, level: msgs[i].level, msg: msgs[i].msg }]);
-      i++;
-    }, 1400);
-    return () => clearInterval(timer);
+    let mounted = true;
+    const load = () => {
+      fetchCollectRecords(taskId)
+        .then((records) => {
+          if (!mounted) return;
+          const lines = (records as CollectRecord[]).slice(0, 20).reverse().map((r) => ({
+            time: (r.startTime || '').slice(11, 19) || '--:--:--',
+            level: r.status === 'failed' ? 'error' as const
+              : r.status === 'running' ? 'info' as const
+              : 'success' as const,
+            msg: r.status === 'running'
+              ? `[运行中] ${r.taskName} · ${r.triggerType === 'schedule' ? '定时触发' : '手动触发'} · 采集执行中…`
+              : r.status === 'failed'
+                ? `[失败] ${r.taskName} · ${r.errorMsg || '未知错误'}`
+                : `[完成] ${r.taskName} · 采集 ${r.tableCount} 表 / ${r.fieldCount} 字段 · 新增 ${r.newTables} / 更新 ${r.updatedTables} · 耗时 ${r.duration}`,
+          }));
+          setLogs(lines);
+        })
+        .catch(() => { /* 静默：轮询失败下一轮重试 */ });
+    };
+    load();
+    const timer = setInterval(load, 3000);
+    return () => { mounted = false; clearInterval(timer); };
   }, [taskId]);
 
   useEffect(() => {
@@ -158,11 +161,12 @@ export default function MetadataCollect() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showDetailDrawer, setShowDetailDrawer] = useState(false);
   const [detailTab, setDetailTab] = useState<'overview' | 'log' | 'config'>('overview');
-  const [runningIds, setRunningIds] = useState<Set<string>>(new Set(['t1']));
+  const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
   
   const [collectTasks, setCollectTasks] = useState<CollectTask[]>([]);
   const [collectRecords, setCollectRecords] = useState<CollectRecord[]>([]);
   const [collectRules, setCollectRules] = useState<CollectRule[]>([]);
+  const [dataSources, setDataSources] = useState<DataSourceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   
@@ -170,14 +174,16 @@ export default function MetadataCollect() {
   const loadCollectData = useCallback(async () => {
     setLoading(true);
     try {
-      const [tasks, records, rules] = await Promise.all([
+      const [tasks, records, rules, sources] = await Promise.all([
         fetchCollectTasks(),
         fetchCollectRecords(),
         fetchCollectRules(),
+        fetchMetadataDataSources().catch(() => []),
       ]);
       setCollectTasks(tasks as CollectTask[]);
       setCollectRecords(records as CollectRecord[]);
       setCollectRules(rules as CollectRule[]);
+      setDataSources((sources as DataSourceOption[]) ?? []);
     } catch {
       setError(true);
     } finally {
@@ -190,27 +196,136 @@ export default function MetadataCollect() {
   // Create wizard
   const [wizardStep, setWizardStep] = useState(1);
   const [wizardForm, setWizardForm] = useState({
-    name: '', dataSource: '', collectType: 'full', scope: 'all',
+    name: '', dataSource: '', dataSourceId: '', collectType: 'full', scope: 'all',
     scopeDetail: '', scheduleType: 'daily', scheduleTime: '02:00',
-    scheduleInterval: '1', description: '',
+    scheduleInterval: '30', description: '',
   });
 
+  // 规则编辑弹窗
+  const emptyRuleForm = { name: '', type: 'exclude' as 'include' | 'exclude', pattern: '', scope: 'table' as 'table' | 'field' | 'database', description: '' };
+  const [ruleDialog, setRuleDialog] = useState<{ open: boolean; editing: CollectRule | null }>({ open: false, editing: null });
+  const [ruleForm, setRuleForm] = useState(emptyRuleForm);
 
-  const handleManualRun = (task: CollectTask) => {
-    if (runningIds.has(task.id)) return;
+  // 手动运行后的状态轮询定时器（按任务 ID），卸载时统一清理。
+  const pollersRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  useEffect(() => {
+    const pollers = pollersRef.current;
+    return () => { pollers.forEach(timer => clearInterval(timer)); pollers.clear(); };
+  }, []);
+
+  const handleManualRun = async (task: CollectTask) => {
+    if (runningIds.has(task.id) || pollersRef.current.has(task.id)) return;
+    try {
+      await runCollectTask(task.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '触发采集任务失败');
+      return;
+    }
     setRunningIds(prev => new Set([...prev, task.id]));
-    toast(`已手动触发「${task.name}」，任务运行中…`);
-    setTimeout(() => {
-      setRunningIds(prev => { const n = new Set(prev); n.delete(task.id); return n; });
-      toast.success(`${task.name}采集完成`);
-    }, 6000);
+    toast(`已触发「${task.name}」，采集运行中…`);
+    // 每 3s 轮询任务状态（Drift 侧真实进度由后端回写 progress），直至终态。
+    const timer = setInterval(async () => {
+      try {
+        const latest = (await fetchCollectTasks()) as CollectTask[];
+        setCollectTasks(latest);
+        const current = latest.find(t => t.id === task.id);
+        if (!current || current.status === 'running') return;
+        clearInterval(timer);
+        pollersRef.current.delete(task.id);
+        setRunningIds(prev => { const n = new Set(prev); n.delete(task.id); return n; });
+        const records = (await fetchCollectRecords()) as CollectRecord[];
+        setCollectRecords(records);
+        if (current.status === 'success') {
+          toast.success(`「${task.name}」采集完成：${current.tableCount} 表 / ${current.fieldCount} 字段`);
+        } else {
+          const record = records.find(r => r.taskId === task.id);
+          toast.error(`「${task.name}」采集失败：${record?.errorMsg || '未知错误'}`);
+        }
+      } catch { /* 网络抖动：下一轮重试 */ }
+    }, 3000);
+    pollersRef.current.set(task.id, timer);
   };
 
-  const tasks = collectTasks.map(t => ({
-    ...t,
-    status: runningIds.has(t.id) ? 'running' as const : t.status,
-    progress: runningIds.has(t.id) ? t.progress ?? 50 : t.progress,
-  }));
+  // 向导提交：wizard 调度配置映射为后端结构化字段（hourly → interval 60 分钟）。
+  const submitCreateTask = async () => {
+    const scheduleType = wizardForm.scheduleType === 'hourly' ? 'interval' : wizardForm.scheduleType;
+    const scheduleValue = wizardForm.scheduleType === 'daily' ? wizardForm.scheduleTime
+      : wizardForm.scheduleType === 'hourly' ? '60'
+      : wizardForm.scheduleType === 'interval' ? wizardForm.scheduleInterval : '';
+    const scheduleText = ({ daily: `每天 ${wizardForm.scheduleTime}`, hourly: '每小时', interval: `每 ${wizardForm.scheduleInterval} 分钟`, manual: '手动触发' } as Record<string, string>)[wizardForm.scheduleType] ?? '手动触发';
+    try {
+      await createCollectTask({
+        name: wizardForm.name,
+        dataSourceId: wizardForm.dataSourceId,
+        dataSource: wizardForm.dataSource,
+        collectType: wizardForm.collectType,
+        scope: wizardForm.scope === 'all' ? '全库' : wizardForm.scope === 'database' ? '指定数据库' : '指定表',
+        scopeDetail: wizardForm.scopeDetail,
+        schedule: scheduleText,
+        scheduleType,
+        scheduleValue,
+      });
+      toast.success(`采集任务「${wizardForm.name}」已创建`);
+      setShowCreateDialog(false);
+      setWizardStep(1);
+      setWizardForm({ name: '', dataSource: '', dataSourceId: '', collectType: 'full', scope: 'all', scopeDetail: '', scheduleType: 'daily', scheduleTime: '02:00', scheduleInterval: '30', description: '' });
+      loadCollectData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '创建采集任务失败');
+    }
+  };
+
+  // 规则 CRUD
+  const handleToggleRule = async (rule: CollectRule) => {
+    try {
+      await toggleCollectRule(rule.id);
+      setCollectRules(prev => prev.map(r => r.id === rule.id ? { ...r, enabled: !r.enabled } : r));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '切换规则状态失败');
+    }
+  };
+
+  const handleDeleteRule = async (rule: CollectRule) => {
+    if (!window.confirm(`确认删除规则「${rule.name}」？`)) return;
+    try {
+      await deleteCollectRule(rule.id);
+      setCollectRules(prev => prev.filter(r => r.id !== rule.id));
+      toast.success('规则已删除');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除规则失败');
+    }
+  };
+
+  const openRuleDialog = (rule: CollectRule | null) => {
+    setRuleDialog({ open: true, editing: rule });
+    setRuleForm(rule
+      ? { name: rule.name, type: rule.type, pattern: rule.pattern, scope: rule.scope, description: rule.description }
+      : emptyRuleForm);
+  };
+
+  const handleSaveRule = async () => {
+    if (!ruleForm.name.trim()) { toast.error('请填写规则名称'); return; }
+    if (!ruleForm.pattern.trim()) { toast.error('请填写匹配模式'); return; }
+    try {
+      if (ruleDialog.editing) {
+        await updateCollectRule(ruleDialog.editing.id, { ...ruleForm, enabled: ruleDialog.editing.enabled, taskId: ruleDialog.editing.taskId ?? '' });
+        toast.success('规则已更新');
+      } else {
+        await createCollectRule({ ...ruleForm, enabled: true });
+        toast.success('规则已创建');
+      }
+      setRuleDialog({ open: false, editing: null });
+      setCollectRules((await fetchCollectRules()) as CollectRule[]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '保存规则失败');
+    }
+  };
+
+  const tasks = collectTasks.map(t => (
+    runningIds.has(t.id) && t.status !== 'running'
+      ? { ...t, status: 'running' as const, progress: t.progress ?? 0 }
+      : t
+  ));
 
   const filteredTasks = tasks.filter(t => {
     if (statusFilter !== 'all' && t.status !== statusFilter) return false;
@@ -554,8 +669,11 @@ export default function MetadataCollect() {
       {tab === 'rules' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">通过规则控制采集范围，支持正则表达式，规则按优先级顺序执行</p>
-            <button className="flex items-center gap-2 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-xs text-cyan-400 hover:bg-cyan-500/10 transition">
+            <p className="text-sm text-slate-400">通过规则控制采集范围，支持通配符，规则下推给 Drift 执行过滤</p>
+            <button
+              onClick={() => openRuleDialog(null)}
+              className="flex items-center gap-2 rounded-lg border border-cyan-500/40 px-3 py-1.5 text-xs text-cyan-400 hover:bg-cyan-500/10 transition"
+            >
               <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
@@ -594,13 +712,14 @@ export default function MetadataCollect() {
                 {/* Toggle */}
                 <div className="flex items-center gap-3 shrink-0">
                   <div
+                    onClick={() => handleToggleRule(rule)}
                     className={`relative h-5 w-9 cursor-pointer rounded-full transition-colors ${rule.enabled ? 'bg-cyan-500' : 'bg-slate-600'}`}
                   >
                     <div className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${rule.enabled ? 'translate-x-4' : 'translate-x-0.5'}`} />
                   </div>
                   <div className="hidden group-hover:flex gap-1">
-                    <button className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200 bg-slate-700/50">编辑</button>
-                    <button className="rounded-lg px-2 py-1 text-xs text-red-400 hover:text-red-300 bg-slate-700/50">删除</button>
+                    <button onClick={() => openRuleDialog(rule)} className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200 bg-slate-700/50">编辑</button>
+                    <button onClick={() => handleDeleteRule(rule)} className="rounded-lg px-2 py-1 text-xs text-red-400 hover:text-red-300 bg-slate-700/50">删除</button>
                   </div>
                 </div>
               </div>
@@ -614,9 +733,9 @@ export default function MetadataCollect() {
               <div>
                 <div className="font-medium text-blue-300 mb-1">规则说明</div>
                 <ul className="space-y-0.5 text-blue-300/70">
-                  <li>规则按列表顺序执行行，可拖拽调整优先级</li>
-                  <li>排除规则优先级高于包含规则（即同时匹配时以排除为准）</li>
-                  <li>正则表达式语法参Python <code className="text-blue-400">re</code> 模块，默认不区分大小写</li>
+                  <li>表级规则会下推给 Drift 执行过滤；字段/库级规则本期仅保存配置</li>
+                  <li>包含规则非空时视为白名单，先应用包含再应用排除</li>
+                  <li>匹配模式仅支持 <code className="text-blue-400">*</code> 通配符，多个模式用逗号分隔（如 tmp_*, temp_*）</li>
                   <li>禁用的规则不会参与采集过滤，但保留配置</li>
                 </ul>
               </div>
@@ -772,8 +891,9 @@ export default function MetadataCollect() {
                     <button className="text-cyan-400 hover:text-cyan-300">下载完整日志</button>
                   </div>
                   <LiveLogPanel taskId={selectedTask.id} />
-                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-300/80">
-                    日志为模拟数据，实际生产中将连接采集引擎实时推                  </div>
+                  <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-blue-300/80">
+                    日志由该任务的采集记录实时轮询生成（含 Drift 作业错误信息），每 3 秒刷新一次。
+                  </div>
                 </div>
               )}
 
@@ -878,26 +998,31 @@ export default function MetadataCollect() {
                   <div>
                     <label className="block text-sm font-medium text-slate-300 mb-1.5">选择数据<span className="text-red-400">*</span></label>
                     <div className="grid grid-cols-2 gap-2">
-                      {collectTasks.slice(0, 6).map(t => (
+                      {dataSources.map(ds => (
                         <button
-                          key={t.dataSource}
-                          onClick={() => setWizardForm(f => ({ ...f, dataSource: t.dataSource }))}
+                          key={ds.id}
+                          onClick={() => setWizardForm(f => ({ ...f, dataSourceId: ds.id, dataSource: ds.name }))}
                           className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-all ${
-                            wizardForm.dataSource === t.dataSource
+                            wizardForm.dataSourceId === ds.id
                               ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300'
                               : 'border-slate-700/50 bg-slate-800/40 text-slate-300 hover:border-slate-600'
                           }`}
                         >
-                          <span className="text-base">{DS_ICON[t.dsType]?.icon}</span>
+                          <span className="text-base">{DS_ICON[dsTypeLabel(ds.type)]?.icon ?? '🗄'}</span>
                           <div className="min-w-0">
-                            <div className="text-xs font-medium truncate">{t.dataSource}</div>
-                            <div className="text-xs text-slate-500">{t.dsType}</div>
+                            <div className="text-xs font-medium truncate">{ds.name}</div>
+                            <div className="text-xs text-slate-500">{dsTypeLabel(ds.type)}</div>
                           </div>
-                          {wizardForm.dataSource === t.dataSource && (
+                          {wizardForm.dataSourceId === ds.id && (
                             <span className="ml-auto text-cyan-400 text-base"></span>
                           )}
                         </button>
                       ))}
+                      {dataSources.length === 0 && (
+                        <div className="col-span-2 rounded-lg border border-dashed border-slate-700/60 p-4 text-center text-xs text-slate-500">
+                          暂无已注册数据源，请先到「元数据管理 → 数据源」新建
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -1077,17 +1202,101 @@ export default function MetadataCollect() {
                 onClick={() => {
                   if (wizardStep < 3) {
                     if (wizardStep === 1 && !wizardForm.name) { toast.error('请填写任务名称'); return; }
-                    if (wizardStep === 1 && !wizardForm.dataSource) { toast.error('请选择数据源'); return; }
+                    if (wizardStep === 1 && !wizardForm.dataSourceId) { toast.error('请选择数据源'); return; }
                     setWizardStep(w => w + 1);
                   } else {
-                    setShowCreateDialog(false);
-                    setWizardStep(1);
-                    toast.success(`采集任务「${wizardForm.name}」已创建`);
+                    submitCreateTask();
                   }
                 }}
                 className="rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-cyan-500/20 hover:opacity-90 transition"
               >
                 {wizardStep === 3 ? '立即创建' : '下一步'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Rule Dialog（新建/编辑采集规则）────────────────────────────── */}
+      {ruleDialog.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setRuleDialog({ open: false, editing: null })} />
+          <div className="relative w-[480px] rounded-2xl bg-slate-900 border border-slate-700/60 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-slate-700/50">
+              <h2 className="font-semibold text-white">{ruleDialog.editing ? '编辑采集规则' : '新建采集规则'}</h2>
+              <button onClick={() => setRuleDialog({ open: false, editing: null })} className="rounded-lg p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-700/50">
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1.5">规则名称 <span className="text-red-400">*</span></label>
+                <input
+                  className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500/50 focus:outline-none"
+                  placeholder="如：排除临时表"
+                  value={ruleForm.name}
+                  onChange={e => setRuleForm(f => ({ ...f, name: e.target.value }))}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-1.5">规则类型</label>
+                  <select
+                    className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 focus:outline-none"
+                    value={ruleForm.type}
+                    onChange={e => setRuleForm(f => ({ ...f, type: e.target.value as 'include' | 'exclude' }))}
+                  >
+                    <option value="include">包含（白名单）</option>
+                    <option value="exclude">排除（黑名单）</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-1.5">作用域</label>
+                  <select
+                    className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 focus:outline-none"
+                    value={ruleForm.scope}
+                    onChange={e => setRuleForm(f => ({ ...f, scope: e.target.value as 'table' | 'field' | 'database' }))}
+                  >
+                    <option value="table">表（下推 Drift 生效）</option>
+                    <option value="field">字段（仅保存）</option>
+                    <option value="database">数据库（仅保存）</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1.5">匹配模式 <span className="text-red-400">*</span></label>
+                <input
+                  className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm font-mono text-cyan-300 placeholder-slate-500 focus:border-cyan-500/50 focus:outline-none"
+                  placeholder="tmp_*, temp_*（* 通配，多个用逗号分隔）"
+                  value={ruleForm.pattern}
+                  onChange={e => setRuleForm(f => ({ ...f, pattern: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1.5">规则描述</label>
+                <textarea
+                  className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500/50 focus:outline-none resize-none"
+                  rows={2}
+                  placeholder="描述该规则的用途…"
+                  value={ruleForm.description}
+                  onChange={e => setRuleForm(f => ({ ...f, description: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 p-5 border-t border-slate-700/50">
+              <button
+                onClick={() => setRuleDialog({ open: false, editing: null })}
+                className="rounded-lg border border-slate-700/50 px-4 py-2 text-sm text-slate-400 hover:text-slate-200 hover:border-slate-600 transition"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSaveRule}
+                className="rounded-lg bg-gradient-to-r from-cyan-500 to-blue-500 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-cyan-500/20 hover:opacity-90 transition"
+              >
+                保存
               </button>
             </div>
           </div>

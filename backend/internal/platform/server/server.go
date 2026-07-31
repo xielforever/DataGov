@@ -134,6 +134,24 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/v1/metadata/drift-instances/provision", server.handleProvisionDriftInstance)
 	server.mux.HandleFunc("PUT /api/v1/metadata/drift-instances/{id}", server.handleUpdateDriftInstance)
 	server.mux.HandleFunc("DELETE /api/v1/metadata/drift-instances/{id}", server.handleDeleteDriftInstance)
+	// Metadata expansion — 查询 / 维护工作台 / 模型 / 采集（FE_NO_BE 批次 1）
+	server.mux.HandleFunc("GET /api/v1/metadata/query", server.handleMetadataQueryData)
+	server.mux.HandleFunc("GET /api/v1/metadata/maintain", server.handleMetadataMaintainData)
+	server.mux.HandleFunc("GET /api/v1/metadata/models", server.handleListMetadataModels)
+	server.mux.HandleFunc("PUT /api/v1/metadata/models/{id}", server.handleUpdateMetadataModel)
+	server.mux.HandleFunc("GET /api/v1/metadata/collect-tasks", server.handleListCollectTasks)
+	server.mux.HandleFunc("POST /api/v1/metadata/collect-tasks", server.handleCreateCollectTask)
+	server.mux.HandleFunc("PUT /api/v1/metadata/collect-tasks/{id}", server.handleUpdateCollectTask)
+	server.mux.HandleFunc("POST /api/v1/metadata/collect-tasks/{id}/status", server.handleUpdateCollectTaskStatus)
+	server.mux.HandleFunc("POST /api/v1/metadata/collect-tasks/{id}/run", server.handleRunCollectTask)
+	server.mux.HandleFunc("GET /api/v1/metadata/collect-records", server.handleListCollectRecords)
+	server.mux.HandleFunc("GET /api/v1/metadata/collect-rules", server.handleListCollectRules)
+	server.mux.HandleFunc("POST /api/v1/metadata/collect-rules", server.handleCreateCollectRule)
+	server.mux.HandleFunc("PUT /api/v1/metadata/collect-rules/{id}", server.handleUpdateCollectRule)
+	server.mux.HandleFunc("DELETE /api/v1/metadata/collect-rules/{id}", server.handleDeleteCollectRule)
+	server.mux.HandleFunc("POST /api/v1/metadata/collect-rules/{id}/toggle", server.handleToggleCollectRule)
+	// Filter options — 8 类共享筛选下拉（FE_NO_BE 批次 1）
+	server.mux.HandleFunc("GET /api/v1/filter-options/{category}", server.handleListFilterOptions)
 	// Drift 标签词表（受控词表）：键 + 每键可选值
 	server.mux.HandleFunc("GET /api/v1/system/tag-dictionary", server.handleListTagDictionary)
 	server.mux.HandleFunc("GET /api/v1/system/tag-keys", server.handleListTagKeys)
@@ -161,6 +179,29 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("POST /api/v1/development/orchestrations/{id}/status", server.handleUpdateOrchestrationStatus)
 	server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-nodes", server.handleListDagNodes)
 	server.mux.HandleFunc("GET /api/v1/development/orchestrations/{id}/dag-run-history", server.handleListDagRunHistory)
+	// Task Orchestration — 无 id 回退变体（前端 orchestrationId 为空时调用，字面量路径优先匹配）
+	server.mux.HandleFunc("GET /api/v1/development/orchestrations/dag-nodes", server.handleListDagNodesAggregate)
+	server.mux.HandleFunc("GET /api/v1/development/orchestrations/dag-run-history", server.handleListDagRunHistoryAll)
+	// Data Development — 数据建模 / 数据同步 / 实时计算（FE_NO_BE 批次 2）
+	server.mux.HandleFunc("GET /api/v1/development/models", server.handleListDevModels)
+	server.mux.HandleFunc("POST /api/v1/development/models", server.handleCreateDevModel)
+	server.mux.HandleFunc("PUT /api/v1/development/models/{id}", server.handleUpdateDevModel)
+	server.mux.HandleFunc("DELETE /api/v1/development/models/{id}", server.handleDeleteDevModel)
+	server.mux.HandleFunc("POST /api/v1/development/models/{id}/status", server.handleUpdateDevModelStatus)
+	server.mux.HandleFunc("POST /api/v1/development/models/{id}/sync", server.handleApplyDevModelSync)
+	server.mux.HandleFunc("GET /api/v1/development/models/{id}/sync-logs", server.handleListDevModelSyncLogs)
+	server.mux.HandleFunc("GET /api/v1/development/sync-overview", server.handleDevSyncOverview)
+	server.mux.HandleFunc("GET /api/v1/development/sync-tasks", server.handleListDevSyncTasks)
+	server.mux.HandleFunc("POST /api/v1/development/sync-tasks/{id}/status", server.handleUpdateDevSyncTaskStatus)
+	server.mux.HandleFunc("GET /api/v1/development/sync-logs", server.handleListDevSyncLogs)
+	server.mux.HandleFunc("GET /api/v1/development/flink-overview", server.handleDevFlinkOverview)
+	server.mux.HandleFunc("GET /api/v1/development/flink-tasks", server.handleListDevFlinkTasks)
+	server.mux.HandleFunc("POST /api/v1/development/flink-tasks/{id}/status", server.handleUpdateDevFlinkTaskStatus)
+	// Dashboard — 首页看板（FE_NO_BE 批次 2）
+	server.mux.HandleFunc("GET /api/v1/dashboard/stats", server.handleDashboardStats)
+	server.mux.HandleFunc("GET /api/v1/dashboard/recent-tables", server.handleDashboardRecentTables)
+	server.mux.HandleFunc("GET /api/v1/dashboard/quality-trends", server.handleDashboardQualityTrends)
+	server.mux.HandleFunc("GET /api/v1/dashboard/tasks", server.handleDashboardTasks)
 	// Task Development — DAG runs
 	server.mux.HandleFunc("GET /api/v1/development/orch/dag-runs", server.handleListDagRuns)
 	server.mux.HandleFunc("POST /api/v1/development/orch/dag-runs", server.handleTriggerDagRun)
@@ -285,9 +326,24 @@ func (server *Server) routes() {
 	server.mux.HandleFunc("GET /api/v1/quality/reports", server.handleListQualityReports)
 	server.mux.HandleFunc("POST /api/v1/quality/reports", server.handleCreateQualityReport)
 	server.mux.HandleFunc("POST /api/v1/quality/reports/{id}/export", server.handleExportQualityReport)
-	// Quality Metrics
+	// Quality Metrics（FE_NO_BE 批次 3：指标管理归入质量域）
 	server.mux.HandleFunc("GET /api/v1/quality/metrics", server.handleListQualityMetrics)
 	server.mux.HandleFunc("POST /api/v1/quality/metrics", server.handleCreateQualityMetric)
+	server.mux.HandleFunc("GET /api/v1/quality/metric-overview", server.handleQualityMetricOverview)
+	server.mux.HandleFunc("POST /api/v1/quality/metrics/{id}/status", server.handleUpdateQualityMetricStatus)
+	server.mux.HandleFunc("GET /api/v1/quality/metric-categories", server.handleQualityMetricCategories)
+	// Service — API 服务 / 数据共享（FE_NO_BE 批次 3）
+	server.mux.HandleFunc("GET /api/v1/service/api-overview", server.handleServiceApiOverview)
+	server.mux.HandleFunc("GET /api/v1/service/apis", server.handleListServiceApis)
+	server.mux.HandleFunc("POST /api/v1/service/apis", server.handleCreateServiceApi)
+	server.mux.HandleFunc("POST /api/v1/service/apis/{id}/status", server.handleUpdateServiceApiStatus)
+	server.mux.HandleFunc("GET /api/v1/service/sharing-overview", server.handleServiceSharingOverview)
+	server.mux.HandleFunc("GET /api/v1/service/shares", server.handleListServiceShares)
+	server.mux.HandleFunc("POST /api/v1/service/shares/{id}/apply", server.handleApplyServiceShare)
+	// Ops — 运维监控（FE_NO_BE 批次 3）
+	server.mux.HandleFunc("GET /api/v1/ops/services", server.handleListOpsServices)
+	server.mux.HandleFunc("GET /api/v1/ops/alerts", server.handleListOpsMonitorAlerts)
+	server.mux.HandleFunc("POST /api/v1/ops/alerts/{id}/resolve", server.handleResolveOpsAlert)
 	// Security — level (安全分级)
 	server.mux.HandleFunc("GET /api/v1/security/level-overview", server.handleSecurityLevelOverview)
 	server.mux.HandleFunc("GET /api/v1/security/level-distribution", server.handleSecurityLevelDistribution)
@@ -578,18 +634,7 @@ type qualityReportRow struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-type qualityMetricRow struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Code        string    `json:"code"`
-	Category    string    `json:"category"`
-	Unit        string    `json:"unit"`
-	Formula     string    `json:"formula"`
-	Description string    `json:"description"`
-	Owner       string    `json:"owner"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-}
+// qualityMetricRow 已迁至 service_ops_expansion.go（批次 3 页面契约增强）。
 
 // ── Security module — row types ───────────────────────────────────
 
@@ -2161,65 +2206,6 @@ func (server *Server) handleExportQualityReport(w http.ResponseWriter, r *http.R
 }
 
 // ── Quality module — metrics ──────────────────────────────────────
-
-func (server *Server) handleListQualityMetrics(w http.ResponseWriter, r *http.Request) {
-	rows, err := server.deps.DB.Query(r.Context(), `SELECT id, name, code, category, unit, formula, description, owner, created_at, updated_at FROM quality_metrics ORDER BY created_at DESC`)
-	if err != nil {
-		server.deps.Logger.Error("list quality metrics failed", "error", err)
-		httpx.Error(w, http.StatusInternalServerError, 500, "查询指标列表失败")
-		return
-	}
-	defer rows.Close()
-
-	items := make([]qualityMetricRow, 0)
-	for rows.Next() {
-		var row qualityMetricRow
-		if err := rows.Scan(&row.ID, &row.Name, &row.Code, &row.Category, &row.Unit, &row.Formula, &row.Description, &row.Owner, &row.CreatedAt, &row.UpdatedAt); err != nil {
-			server.deps.Logger.Error("scan quality metric failed", "error", err)
-			httpx.Error(w, http.StatusInternalServerError, 500, "解析指标数据失败")
-			return
-		}
-		items = append(items, row)
-	}
-	httpx.Success(w, items)
-}
-
-func (server *Server) handleCreateQualityMetric(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name        string `json:"name"`
-		Code        string `json:"code"`
-		Category    string `json:"category"`
-		Unit        string `json:"unit"`
-		Formula     string `json:"formula"`
-		Description string `json:"description"`
-		Owner       string `json:"owner"`
-	}
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.Error(w, http.StatusBadRequest, 400, "指标请求格式错误")
-		return
-	}
-	if req.Name == "" {
-		httpx.Error(w, http.StatusBadRequest, 400, "指标名称不能为空")
-		return
-	}
-
-	id := idutil.New("qm_")
-	now := time.Now().UTC()
-	row := qualityMetricRow{
-		ID: id, Name: req.Name, Code: req.Code, Category: req.Category,
-		Unit: req.Unit, Formula: req.Formula, Description: req.Description,
-		Owner: req.Owner, CreatedAt: now, UpdatedAt: now,
-	}
-	_, err := server.deps.DB.Exec(r.Context(),
-		`INSERT INTO quality_metrics (id, name, code, category, unit, formula, description, owner, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		row.ID, row.Name, row.Code, row.Category, row.Unit, row.Formula, row.Description, row.Owner, row.CreatedAt, row.UpdatedAt)
-	if err != nil {
-		server.deps.Logger.Error("create quality metric failed", "error", err)
-		httpx.Error(w, http.StatusInternalServerError, 500, "创建指标失败")
-		return
-	}
-	httpx.Success(w, row)
-}
 
 // ── Security module — level (安全分级) ────────────────────────────
 

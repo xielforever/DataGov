@@ -244,14 +244,12 @@ export const fetchAiObservability = () =>
   fetchJson("/ai/observability") as Promise<AiObservabilityOverview>;
 
 // Dashboard
-export const fetchDashboardStats = () =>
-  fetchJson("/dashboard/stats").catch(() => []);
+export const fetchDashboardStats = () => fetchJson("/dashboard/stats");
 export const fetchDashboardRecentTables = () =>
-  fetchJson("/dashboard/recent-tables").catch(() => []);
+  fetchJson("/dashboard/recent-tables");
 export const fetchDashboardQualityTrends = () =>
-  fetchJson("/dashboard/quality-trends").catch(() => []);
-export const fetchDashboardTasks = () =>
-  fetchJson("/dashboard/tasks").catch(() => []);
+  fetchJson("/dashboard/quality-trends");
+export const fetchDashboardTasks = () => fetchJson("/dashboard/tasks");
 
 // Data Quality
 export const fetchQualityRules = () => fetchJson("/quality/rules");
@@ -598,8 +596,8 @@ export const testMetadataDataSource = (
 export const fetchMetadataQueryData = () => fetchJson("/metadata/query");
 export const fetchMetadataMaintainData = () => fetchJson("/metadata/maintain");
 
-// Data Service — Metric Manage
-export const fetchMetricOverview = () => fetchJson("/service/metric-overview");
+// Data Service — Metric Manage（指标管理归入质量域，后端路由为 /quality/metric*）
+export const fetchMetricOverview = () => fetchJson("/quality/metric-overview");
 export const fetchMetrics = (params?: {
   keyword?: string;
   type?: string;
@@ -612,22 +610,22 @@ export const fetchMetrics = (params?: {
   if (params?.category) search.set("category", params.category);
   if (params?.status) search.set("status", params.status);
   const query = search.toString();
-  return fetchJson(query ? `/service/metrics?${query}` : "/service/metrics");
+  return fetchJson(query ? `/quality/metrics?${query}` : "/quality/metrics");
 };
 export const createMetric = (data: CreateMetricData) =>
-  fetchJson("/service/metrics", {
+  fetchJson("/quality/metrics", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
 export const updateMetricStatus = (id: string, status: string) =>
-  fetchJson(`/service/metrics/${id}/status`, {
+  fetchJson(`/quality/metrics/${id}/status`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
   });
 export const fetchMetricCategories = () =>
-  fetchJson("/service/metric-categories");
+  fetchJson("/quality/metric-categories");
 
 // Data Service — API Management
 export const fetchServiceApiOverview = () => fetchJson("/service/api-overview");
@@ -1433,6 +1431,30 @@ export const updateCollectTaskStatus = (id: string, status: string) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
   });
+export const runCollectTask = (id: string) =>
+  fetchJson(`/metadata/collect-tasks/${id}/run`, { method: "POST" });
+export const updateCollectTask = (id: string, data: any) =>
+  fetchJson(`/metadata/collect-tasks/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+export const createCollectRule = (data: any) =>
+  fetchJson("/metadata/collect-rules", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+export const updateCollectRule = (id: string, data: any) =>
+  fetchJson(`/metadata/collect-rules/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+export const deleteCollectRule = (id: string) =>
+  fetchJson(`/metadata/collect-rules/${id}`, { method: "DELETE" });
+export const toggleCollectRule = (id: string) =>
+  fetchJson(`/metadata/collect-rules/${id}/toggle`, { method: "POST" });
 
 // Operations Monitor
 export const fetchOpsServices = () => fetchJson("/ops/services");

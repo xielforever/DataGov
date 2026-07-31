@@ -1,5 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { hasPermission } from "@/utils/permissions";
+import {
+  fetchMetricOverview,
+  fetchMetrics,
+  createMetric,
+  updateMetricStatus,
+  fetchMetricCategories,
+} from "@/services/api";
 
 describe("hasPermission", () => {
   it("returns true when no permission is required", () => {
@@ -36,5 +43,62 @@ describe("hasPermission", () => {
 
   it("handles undefined user permissions gracefully", () => {
     expect(hasPermission(undefined, "asset:read")).toBe(false);
+  });
+});
+
+// 指标管理归入质量域（FE_NO_BE 批次 3）：
+// 5 个指标函数必须请求 /quality/metric*，防止回归到 /service/metric*。
+describe("metric api routes to quality domain", () => {
+  const fetchMock = vi.fn(
+    async (..._args: unknown[]) =>
+      new Response(JSON.stringify({ code: 0, message: "success", data: [] })),
+  );
+
+  beforeEach(() => {
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const requestedUrl = () => String(fetchMock.mock.calls[0][0]);
+
+  it("fetchMetricOverview calls /quality/metric-overview", async () => {
+    await fetchMetricOverview();
+    expect(requestedUrl()).toContain("/quality/metric-overview");
+    expect(requestedUrl()).not.toContain("/service/");
+  });
+
+  it("fetchMetrics calls /quality/metrics with filters", async () => {
+    await fetchMetrics({ keyword: "dau", type: "atomic" });
+    expect(requestedUrl()).toContain("/quality/metrics?");
+    expect(requestedUrl()).toContain("keyword=dau");
+    expect(requestedUrl()).not.toContain("/service/");
+  });
+
+  it("createMetric posts to /quality/metrics", async () => {
+    await createMetric({
+      name: "dau",
+      code: "M_DAU",
+      category: "用户域",
+      unit: "人",
+      formula: "COUNT(1)",
+    });
+    expect(requestedUrl()).toContain("/quality/metrics");
+    expect(requestedUrl()).not.toContain("/service/");
+  });
+
+  it("updateMetricStatus posts to /quality/metrics/{id}/status", async () => {
+    await updateMetricStatus("qm-001", "published");
+    expect(requestedUrl()).toContain("/quality/metrics/qm-001/status");
+    expect(requestedUrl()).not.toContain("/service/");
+  });
+
+  it("fetchMetricCategories calls /quality/metric-categories", async () => {
+    await fetchMetricCategories();
+    expect(requestedUrl()).toContain("/quality/metric-categories");
+    expect(requestedUrl()).not.toContain("/service/");
   });
 });

@@ -120,13 +120,27 @@ func (service *Service) Bootstrap(ctx context.Context) error {
 	}, "\n")
 
 	scriptID := "script-sample-order-detail"
+	// 样例数据源仅在配置 DATAGOV_SAMPLE_DATABASE_URL 时由 metadata.Bootstrap 创建；
+	// 干净库（DB-only 环境）不存在该行，硬绑 data_source_id 会踩 FK 导致启动失败，
+	// 故先探存在性，缺失时置 NULL（列本身可空，ON DELETE SET NULL 语义一致）。
+	var sampleDataSourceID *string
+	var exists bool
+	if err := service.db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM data_sources WHERE id = 'ds-sample-postgresql' AND deleted_at IS NULL)`,
+	).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		id := "ds-sample-postgresql"
+		sampleDataSourceID = &id
+	}
 	if _, err := service.db.Exec(ctx, `
 		INSERT INTO scripts (
 			id, name, type, script_type, editor_language, dialect, parent_id,
 			data_source_id, content, status, version, created_by, updated_at
 		)
 		VALUES ($1, 'sample_order_detail_query', 'sql', 'postgresql-sql', 'sql', 'postgresql', $2,
-		        'ds-sample-postgresql', $3, 'draft', 1, 'system', now())
+		        $4, $3, 'draft', 1, 'system', now())
 		ON CONFLICT (id) DO UPDATE SET
 			name = EXCLUDED.name,
 			type = EXCLUDED.type,
@@ -137,7 +151,7 @@ func (service *Service) Bootstrap(ctx context.Context) error {
 			data_source_id = EXCLUDED.data_source_id,
 			content = EXCLUDED.content,
 			updated_at = now()
-	`, scriptID, folderID, content); err != nil {
+	`, scriptID, folderID, content, sampleDataSourceID); err != nil {
 		return err
 	}
 
